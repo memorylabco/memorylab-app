@@ -1,0 +1,635 @@
+import type { ConnectionFields } from '@memorylab/core';
+
+// The made-up library the stores' reviewers see. `created` counts back in days from the first fill.
+
+type Block = ['h2' | 'p' | 'li', string];
+
+export type Note = {
+  id: string;
+  deck: string;
+  page?: string;
+  created: number;
+  title: string;
+  content: string;
+  tags: string[];
+  flashcard?: { front: string; back: string };
+  cloze?: { text: string };
+  archived?: boolean;
+};
+
+export type Library = {
+  topics: { id: string; title: string }[];
+  decks: { id: string; title: string; topicId: string; color: string; created: number }[];
+  pages: { id: string; title: string; created: number; blocks: Block[] }[];
+  notes: Note[];
+  connections: (Required<Pick<ConnectionFields, 'relation' | 'reason' | 'fromQuestion' | 'toQuestion'>> & { from: string; to: string; created: number })[];
+  /** The days up to today with revision behind them. */
+  daysRevised: number;
+  /** The fewest notes left due. */
+  due: number;
+};
+
+const topics: Library['topics'] = [
+  { id: 'topic-science', title: 'Science' },
+  { id: 'topic-humanities', title: 'Humanities' },
+  { id: 'topic-languages', title: 'Languages' },
+];
+
+const decks: Library['decks'] = [
+  { id: 'deck-memory', title: 'How Memory Works', topicId: 'topic-science', color: '#B9A3D1', created: 62 },
+  { id: 'deck-cells', title: 'Cell Biology', topicId: 'topic-science', color: '#9CC3A3', created: 60 },
+  { id: 'deck-rome', title: 'Ancient Rome', topicId: 'topic-humanities', color: '#FBA73B', created: 55 },
+  { id: 'deck-econ', title: 'Economics Basics', topicId: 'topic-humanities', color: '#7FA7D9', created: 50 },
+  { id: 'deck-spanish', title: 'Spanish Verbs', topicId: 'topic-languages', color: '#E8A0A0', created: 45 },
+];
+
+const pages: Library['pages'] = [
+  {
+    id: 'page-ebbinghaus',
+    title: 'Reading: Ebbinghaus and the forgetting curve',
+    created: 40,
+    blocks: [
+      ['h2', 'Memory: A Contribution to Experimental Psychology (1885)'],
+      ['p', 'Ebbinghaus taught himself lists of nonsense syllables such as WID, ZOF and KEB, so that no meaning or prior knowledge could help him remember them. He then measured how long it took to relearn each list after delays from twenty minutes to a month.'],
+      ['p', 'The time saved in relearning, compared with learning the list the first time, was his measure of what memory still held. Plotted against the delay, the savings fall steeply in the first hour and day, then level off: the forgetting curve.'],
+      ['p', 'He also noticed that going on studying a list after he could already recite it made it last longer, and that spreading repetitions over several days beat cramming them into one sitting.'],
+      ['h2', 'My takeaways'],
+      ['li', 'Most forgetting happens soon after learning.'],
+      ['li', 'Relearning is faster than learning, even when nothing can be recalled.'],
+      ['li', 'Spread out the repetitions.'],
+    ],
+  },
+  {
+    id: 'page-respiration',
+    title: 'Textbook ch. 7: Cellular respiration',
+    created: 34,
+    blocks: [
+      ['h2', 'Overview'],
+      ['p', 'Cellular respiration breaks glucose down to carbon dioxide and water, capturing the energy released as ATP. It runs in three stages: glycolysis in the cytoplasm, the citric acid (Krebs) cycle in the mitochondrial matrix, and oxidative phosphorylation along the inner mitochondrial membrane.'],
+      ['h2', 'Yield'],
+      ['p', 'Glycolysis nets 2 ATP and 2 NADH per glucose. The Krebs cycle turns twice per glucose and makes 2 ATP (as GTP), 6 NADH and 2 FADH2. The electron transport chain uses the NADH and FADH2 to pump protons, and ATP synthase makes roughly 26 to 28 ATP from the gradient.'],
+      ['p', 'Without oxygen as the final electron acceptor the chain stops, and cells fall back on fermentation to regenerate NAD+.'],
+    ],
+  },
+];
+
+const notes: Library['notes'] = [
+  // How Memory Works
+  {
+    id: 'forgetting-curve', deck: 'deck-memory', page: 'page-ebbinghaus', created: 40,
+    title: 'The forgetting curve',
+    content: 'Memory for new material drops steeply at first and then levels off. Ebbinghaus found he had lost over half of a list of nonsense syllables within a day, but what was left after a week faded only slowly.\n\nThe curve flattens each time the material is reviewed, which is what [[spaced-repetition|spaced repetition]] exploits.',
+    tags: ['key-idea', 'exam'],
+    flashcard: { front: 'What does the forgetting curve show?', back: 'Memory drops steeply soon after learning, then levels off; each review flattens it.' },
+  },
+  {
+    id: 'savings-method', deck: 'deck-memory', page: 'page-ebbinghaus', created: 40,
+    title: 'The savings method',
+    content: 'Ebbinghaus measured memory by how much less time it took to relearn a list than to learn it the first time. Savings show that something is retained even when nothing can be recalled.',
+    tags: ['method'],
+  },
+  {
+    id: 'overlearning', deck: 'deck-memory', page: 'page-ebbinghaus', created: 40,
+    title: 'Overlearning',
+    content: 'Going on studying after the material can already be recalled perfectly. It makes memories last longer in the short term, but the extra effort gives less benefit than spacing the same amount of study out.',
+    tags: ['method'],
+    cloze: { text: 'Studying past the point of perfect recall is called {{overlearning}}.' },
+  },
+  {
+    id: 'spaced-repetition', deck: 'deck-memory', created: 58,
+    title: 'Spaced repetition',
+    content: 'Reviewing material at gradually increasing intervals, timed for just before it would be forgotten. Each successful review lets the next gap grow, so well-known items cost very little time.\n\nMemory Lab schedules reviews this way with FSRS.',
+    tags: ['key-idea', 'exam'],
+  },
+  {
+    id: 'testing-effect', deck: 'deck-memory', created: 52,
+    title: 'The testing effect',
+    content: 'Taking a test on material improves later memory of it more than spending the same time restudying it, even with no feedback. Retrieving a memory strengthens it.',
+    tags: ['key-idea'],
+    flashcard: { front: 'Restudying vs. being tested: which improves later recall more?', back: 'Being tested (retrieval practice), even without feedback.' },
+  },
+  {
+    id: 'retrieval-practice', deck: 'deck-memory', created: 21,
+    title: 'Retrieval practice',
+    content: 'Deliberately pulling information out of memory, by self-quizzing, flashcards or writing what I remember, rather than rereading. Harder retrieval that still succeeds gives the biggest boost.',
+    tags: ['method'],
+  },
+  {
+    id: 'interleaving', deck: 'deck-memory', created: 47,
+    title: 'Interleaving',
+    content: 'Mixing different kinds of problems or topics in one study session instead of practising one kind in a block. It feels harder and slower, but improves the ability to choose the right method on a test.',
+    tags: ['method'],
+  },
+  {
+    id: 'working-memory', deck: 'deck-memory', created: 45,
+    title: 'Working memory',
+    content: 'The small, short-lived store where information is held and manipulated while thinking. It holds only about four chunks at once, which is why long instructions or new jargon overwhelm it.',
+    tags: ['exam'],
+  },
+  {
+    id: 'chunking', deck: 'deck-memory', created: 45,
+    title: 'Chunking',
+    content: 'Grouping items into meaningful units so that working memory can hold more. A chess master sees a board as a few familiar patterns, not 25 separate pieces.',
+    tags: ['method'],
+    cloze: { text: 'Grouping items into meaningful units is called {{chunking}}.' },
+  },
+  {
+    id: 'encoding-specificity', deck: 'deck-memory', created: 33,
+    title: 'Encoding specificity',
+    content: 'Memory works best when the cues present at recall match those present at learning. Divers who learned word lists underwater recalled them better underwater than on land.',
+    tags: ['exam'],
+  },
+  {
+    id: 'method-of-loci', deck: 'deck-memory', created: 30,
+    title: 'Method of loci',
+    content: 'Remembering a list by placing each item at a spot along a familiar route, then walking the route in my mind to recall them. Memory athletes use it to memorise decks of cards.',
+    tags: ['method'],
+    flashcard: { front: 'How does the method of loci work?', back: 'Place each item at a location along a familiar route, then mentally walk the route to recall them.' },
+  },
+  {
+    id: 'learning-styles', deck: 'deck-memory', created: 61, archived: true,
+    title: 'Learning styles (visual, auditory, kinaesthetic)',
+    content: 'The idea that people learn best when taught in their preferred style. Studies that test it properly find no benefit from matching teaching to a style, so I stopped revising this as if it were true.',
+    tags: ['myth'],
+  },
+
+  // Cell Biology
+  {
+    id: 'cell-membrane', deck: 'deck-cells', created: 59,
+    title: 'The cell membrane',
+    content: 'A phospholipid bilayer with embedded proteins that controls what enters and leaves the cell. Small non-polar molecules cross freely; ions and large molecules need channels or carriers.',
+    tags: ['structure', 'exam'],
+  },
+  {
+    id: 'mitochondria', deck: 'deck-cells', created: 57,
+    title: 'Mitochondria',
+    content: 'Organelles with a double membrane where most of the cell\'s ATP is made. They carry their own circular DNA and divide on their own, evidence that they were once free-living bacteria.',
+    tags: ['structure', 'exam'],
+    flashcard: { front: 'Why do mitochondria have their own DNA?', back: 'They descend from bacteria taken up by an ancestral cell (endosymbiosis).' },
+  },
+  {
+    id: 'atp', deck: 'deck-cells', created: 56,
+    title: 'ATP',
+    content: 'Adenosine triphosphate, the cell\'s energy currency. Breaking the bond to its third phosphate releases energy that drives muscle contraction, active transport and biosynthesis.',
+    tags: ['molecule'],
+    flashcard: { front: 'What does ATP stand for, and what releases its energy?', back: 'Adenosine triphosphate; hydrolysis of its third phosphate bond.' },
+  },
+  {
+    id: 'glycolysis', deck: 'deck-cells', page: 'page-respiration', created: 34,
+    title: 'Glycolysis',
+    content: 'The first stage of cellular respiration, in the cytoplasm. One glucose is split into two pyruvate, netting 2 ATP and 2 NADH, and it needs no oxygen.',
+    tags: ['pathway', 'exam'],
+    cloze: { text: 'Glycolysis splits one glucose into two {{pyruvate}}, netting {{2 ATP}} and 2 NADH.' },
+  },
+  {
+    id: 'krebs-cycle', deck: 'deck-cells', page: 'page-respiration', created: 34,
+    title: 'The Krebs cycle',
+    content: 'Also the citric acid cycle. In the mitochondrial matrix, acetyl-CoA from pyruvate is oxidised to CO2, producing NADH and FADH2 for the electron transport chain, plus a little ATP. It turns twice per glucose.',
+    tags: ['pathway', 'exam'],
+  },
+  {
+    id: 'electron-transport-chain', deck: 'deck-cells', page: 'page-respiration', created: 34,
+    title: 'The electron transport chain',
+    content: 'Proteins in the inner mitochondrial membrane pass electrons from NADH and FADH2 down to oxygen, pumping protons across the membrane. ATP synthase uses the proton gradient to make most of respiration\'s ATP.',
+    tags: ['pathway'],
+    flashcard: { front: 'What is the final electron acceptor in the electron transport chain?', back: 'Oxygen, which is reduced to water.' },
+  },
+  {
+    id: 'endosymbiosis', deck: 'deck-cells', created: 27,
+    title: 'Endosymbiotic theory',
+    content: 'Mitochondria and chloroplasts began as bacteria that were engulfed by a larger cell and lived on inside it. Evidence: their own DNA, double membranes and bacterial-type ribosomes.',
+    tags: ['theory'],
+  },
+  {
+    id: 'ribosomes', deck: 'deck-cells', created: 48,
+    title: 'Ribosomes',
+    content: 'The machines that build proteins by reading messenger RNA three bases at a time. Free ribosomes make proteins for the cytoplasm; those on the rough ER make proteins for export or membranes.',
+    tags: ['structure'],
+    cloze: { text: 'Ribosomes read mRNA in groups of three bases called {{codons}}.' },
+  },
+  {
+    id: 'dna-replication', deck: 'deck-cells', created: 43,
+    title: 'DNA replication',
+    content: 'Before a cell divides, each strand of the double helix serves as a template for a new strand, so each copy keeps one old strand (semi-conservative). DNA polymerase can only add nucleotides in the 5\' to 3\' direction.',
+    tags: ['process', 'exam'],
+  },
+  {
+    id: 'mitosis', deck: 'deck-cells', created: 42,
+    title: 'Mitosis',
+    content: 'Division of the nucleus that gives two genetically identical daughter cells: prophase, metaphase, anaphase, telophase. Used for growth and repair.',
+    tags: ['process', 'exam'],
+    flashcard: { front: 'The four phases of mitosis, in order?', back: 'Prophase, metaphase, anaphase, telophase (PMAT).' },
+  },
+  {
+    id: 'meiosis', deck: 'deck-cells', created: 42,
+    title: 'Meiosis',
+    content: 'Two rounds of division that turn one diploid cell into four haploid gametes, each genetically different thanks to crossing over and independent assortment.',
+    tags: ['process', 'exam'],
+  },
+  {
+    id: 'osmosis', deck: 'deck-cells', created: 38,
+    title: 'Osmosis',
+    content: 'The movement of water across a selectively permeable membrane from a region of low solute concentration to one of high solute concentration. Red blood cells burst in pure water for this reason.',
+    tags: ['process'],
+  },
+  {
+    id: 'cell-theory-history', deck: 'deck-cells', created: 60, archived: true,
+    title: 'History of cell theory',
+    content: 'Hooke named cells in 1665 looking at cork; Schleiden and Schwann proposed in 1838-39 that all living things are made of cells; Virchow added that all cells come from cells.',
+    tags: ['history'],
+  },
+
+  // Ancient Rome
+  {
+    id: 'founding-of-rome', deck: 'deck-rome', created: 55,
+    title: 'The founding of Rome',
+    content: 'Traditionally dated to 753 BC. Archaeology shows villages on the Palatine hill from around then, which grew into a city ruled by kings until about 509 BC.',
+    tags: ['dates'],
+    cloze: { text: 'Rome was traditionally founded in {{753 BC}}, and the last king was expelled in about {{509 BC}}.' },
+  },
+  {
+    id: 'roman-republic', deck: 'deck-rome', created: 54,
+    title: 'The Roman Republic',
+    content: 'From about 509 BC to 27 BC Rome was governed by elected magistrates, a senate and popular assemblies, designed so that no one man held power for long.',
+    tags: ['politics', 'exam'],
+  },
+  {
+    id: 'senate', deck: 'deck-rome', created: 3,
+    title: 'The Senate',
+    content: 'A council of former magistrates, serving for life. It had no formal power to pass laws, but its advice on finance, foreign policy and war was rarely ignored during the Republic.',
+    tags: ['politics'],
+  },
+  {
+    id: 'consuls', deck: 'deck-rome', created: 53,
+    title: 'Consuls',
+    content: 'The two chief magistrates of the Republic, elected each year. Each could veto the other, and both commanded armies.',
+    tags: ['politics'],
+    flashcard: { front: 'How many consuls served at once, and for how long?', back: 'Two, for one year.' },
+  },
+  {
+    id: 'punic-wars', deck: 'deck-rome', created: 50,
+    title: 'The Punic Wars',
+    content: 'Three wars between Rome and Carthage (264 to 146 BC) for control of the western Mediterranean. They ended with Carthage destroyed and Rome the dominant sea power.',
+    tags: ['dates', 'war'],
+  },
+  {
+    id: 'hannibal', deck: 'deck-rome', created: 49,
+    title: 'Hannibal',
+    content: 'Carthaginian general who crossed the Alps with elephants in 218 BC and destroyed a Roman army at Cannae in 216 BC, but could never take Rome itself.',
+    tags: ['people', 'war'],
+    flashcard: { front: 'Where did Hannibal win his greatest victory, and when?', back: 'Cannae, 216 BC.' },
+  },
+  {
+    id: 'gracchi-brothers', deck: 'deck-rome', created: 26,
+    title: 'The Gracchi brothers',
+    content: 'Tiberius (d. 133 BC) and Gaius (d. 121 BC) Gracchus, tribunes who tried to redistribute public land to poor citizens. Both were killed by their opponents, the first political murders in Rome for centuries.',
+    tags: ['people', 'politics'],
+  },
+  {
+    id: 'marius-reforms', deck: 'deck-rome', created: 26,
+    title: 'The Marian reforms',
+    content: 'Around 107 BC Marius recruited soldiers with no property, promising them land when they retired. Legions became professional and loyal to the general who paid them.',
+    tags: ['war', 'exam'],
+  },
+  {
+    id: 'julius-caesar', deck: 'deck-rome', created: 48,
+    title: 'Julius Caesar',
+    content: 'Conquered Gaul, crossed the Rubicon with his army in 49 BC, won the civil war and was made dictator for life. Assassinated on the Ides of March, 44 BC.',
+    tags: ['people', 'exam'],
+    flashcard: { front: 'When was Caesar assassinated?', back: 'The Ides of March (15 March), 44 BC.' },
+  },
+  {
+    id: 'augustus', deck: 'deck-rome', created: 46,
+    title: 'Augustus',
+    content: 'Caesar\'s adopted heir Octavian defeated Antony and Cleopatra at Actium in 31 BC and in 27 BC became Augustus, the first emperor, while keeping the Republic\'s outward forms.',
+    tags: ['people', 'exam'],
+  },
+  {
+    id: 'pax-romana', deck: 'deck-rome', created: 44,
+    title: 'Pax Romana',
+    content: 'About two centuries of relative peace and stability across the empire, from Augustus to Marcus Aurelius (27 BC to AD 180).',
+    tags: ['dates'],
+    cloze: { text: 'The Pax Romana lasted from {{27 BC}} to {{AD 180}}.' },
+  },
+  {
+    id: 'fall-of-western-empire', deck: 'deck-rome', created: 41,
+    title: 'The fall of the Western Empire',
+    content: 'Conventionally dated to AD 476, when Odoacer deposed the last western emperor. Causes include civil wars, debased coinage and runaway prices, pressure on the frontiers and the split between east and west.',
+    tags: ['dates', 'exam'],
+  },
+  {
+    id: 'romulus-remus', deck: 'deck-rome', created: 55, archived: true,
+    title: 'Romulus and Remus',
+    content: 'The twins raised by a she-wolf; Romulus killed Remus and founded Rome. A myth, kept for reference only.',
+    tags: ['myth'],
+  },
+
+  // Economics Basics
+  {
+    id: 'opportunity-cost', deck: 'deck-econ', created: 49,
+    title: 'Opportunity cost',
+    content: 'The value of the best alternative given up when making a choice. The cost of an evening studying is not zero: it is the shift I could have worked or the sleep I lost.',
+    tags: ['key-idea', 'exam'],
+    flashcard: { front: 'What is opportunity cost?', back: 'The value of the best alternative given up by a choice.' },
+  },
+  {
+    id: 'supply-demand', deck: 'deck-econ', created: 18,
+    title: 'Supply and demand',
+    content: 'Demand slopes down and supply slopes up; the market settles where they cross. A shift in either curve changes the equilibrium price and quantity.',
+    tags: ['key-idea', 'lecture-4'],
+  },
+  {
+    id: 'price-elasticity', deck: 'deck-econ', created: 18,
+    title: 'Price elasticity of demand',
+    content: 'How strongly the quantity demanded responds to a price change: percentage change in quantity divided by percentage change in price. Necessities are inelastic, goods with close substitutes elastic.',
+    tags: ['formula', 'lecture-4'],
+    flashcard: { front: 'Formula for price elasticity of demand?', back: '% change in quantity demanded / % change in price.' },
+  },
+  {
+    id: 'consumer-surplus', deck: 'deck-econ', created: 18,
+    title: 'Consumer surplus',
+    content: 'The difference between what buyers are willing to pay and what they pay: the area under the demand curve and above the market price.',
+    tags: ['lecture-4'],
+    cloze: { text: 'Consumer surplus is the area under the {{demand curve}} and above the {{price}}.' },
+  },
+  {
+    id: 'comparative-advantage', deck: 'deck-econ', created: 40,
+    title: 'Comparative advantage',
+    content: 'A country (or person) should specialise in what it gives up least to produce, even if another is better at everything. Ricardo\'s example: England and Portugal, cloth and wine.',
+    tags: ['key-idea', 'trade'],
+    flashcard: { front: 'Comparative vs. absolute advantage?', back: 'Comparative: lower opportunity cost. Absolute: more output from the same inputs.' },
+  },
+  {
+    id: 'inflation', deck: 'deck-econ', created: 36,
+    title: 'Inflation',
+    content: 'A sustained rise in the general price level, which lowers what each unit of money buys. Usually measured with the consumer price index; central banks in many countries target about 2% a year.',
+    tags: ['macro', 'exam'],
+  },
+  {
+    id: 'deflation', deck: 'deck-econ', created: 35,
+    title: 'Deflation',
+    content: 'A sustained fall in the general price level. It sounds good, but people delay spending while they expect lower prices, and debts get heavier in real terms.',
+    tags: ['macro'],
+  },
+  {
+    id: 'monetary-policy', deck: 'deck-econ', created: 32,
+    title: 'Monetary policy',
+    content: 'A central bank steering the economy through interest rates and the money supply. Raising rates cools borrowing and spending, which brings inflation down.',
+    tags: ['macro'],
+  },
+  {
+    id: 'marginal-utility', deck: 'deck-econ', created: 29,
+    title: 'Diminishing marginal utility',
+    content: 'Each extra unit of something gives less satisfaction than the one before. The first slice of pizza is worth more to me than the fifth.',
+    tags: ['micro'],
+  },
+  {
+    id: 'sunk-cost', deck: 'deck-econ', created: 24,
+    title: 'Sunk cost fallacy',
+    content: 'Continuing with something because of what has already been spent on it, which can\'t be recovered whatever I choose now. Only future costs and benefits should count.',
+    tags: ['behavioural'],
+    cloze: { text: 'Money already spent and unrecoverable is a {{sunk cost}}; it should not affect the decision.' },
+  },
+  {
+    id: 'gdp', deck: 'deck-econ', created: 22,
+    title: 'GDP',
+    content: 'Gross domestic product: the market value of all final goods and services produced in a country in a year. Real GDP adjusts for inflation; nominal GDP does not.',
+    tags: ['macro', 'formula'],
+    flashcard: { front: 'Real vs. nominal GDP?', back: 'Real GDP is adjusted for inflation; nominal uses current prices.' },
+  },
+  {
+    id: 'tragedy-of-commons', deck: 'deck-econ', created: 50, archived: true,
+    title: 'Tragedy of the commons',
+    content: 'A shared resource gets overused because each user gains the full benefit of using more but bears only part of the cost. Not on this term\'s syllabus.',
+    tags: ['micro'],
+  },
+
+  // Spanish Verbs
+  {
+    id: 'ser-vs-estar', deck: 'deck-spanish', created: 45,
+    title: 'Ser vs. estar',
+    content: 'Both mean "to be". **Ser** is for identity, origin, time and lasting traits (*soy profesora*). **Estar** is for location, states and conditions (*estoy cansada*).',
+    tags: ['grammar', 'vocab'],
+    cloze: { text: 'Para la ubicación se usa {{estar}}: el libro {{está}} en la mesa.' },
+  },
+  {
+    id: 'preterite-vs-imperfect', deck: 'deck-spanish', created: 43,
+    title: 'Preterite vs. imperfect',
+    content: 'Preterite for completed actions with a clear end (*ayer comí paella*); imperfect for background, habits and ongoing states in the past (*de niño comía paella los domingos*).',
+    tags: ['grammar', 'tenses'],
+  },
+  {
+    id: 'ir-a-infinitive', deck: 'deck-spanish', created: 40,
+    title: 'Ir a + infinitive',
+    content: 'The near future: a present-tense form of *ir* plus *a* plus an infinitive. *Voy a estudiar esta noche* (I\'m going to study tonight).',
+    tags: ['grammar', 'tenses'],
+    flashcard: { front: 'I\'m going to study tonight.', back: 'Voy a estudiar esta noche.' },
+  },
+  {
+    id: 'tener-idioms', deck: 'deck-spanish', created: 37,
+    title: 'Tener idioms',
+    content: 'Where English uses "to be", Spanish often uses *tener*: *tengo hambre* (I\'m hungry), *tengo frío*, *tengo 20 años*, *tengo razón*.',
+    tags: ['vocab'],
+    flashcard: { front: 'I\'m 20 years old.', back: 'Tengo 20 años.' },
+  },
+  {
+    id: 'subjunctive-triggers', deck: 'deck-spanish', created: 31,
+    title: 'Subjunctive triggers',
+    content: 'The present subjunctive follows expressions of wishes, emotions, doubt and impersonal judgements with *que*: *quiero que vengas*, *es importante que estudies*. Mnemonic: WEIRDO.',
+    tags: ['grammar'],
+    cloze: { text: 'Quiero que tú {{vengas}} a la fiesta.' },
+  },
+  {
+    id: 'gustar', deck: 'deck-spanish', created: 28,
+    title: 'Gustar',
+    content: 'Works backwards from English: the thing liked is the subject. *Me gusta el café*, *me gustan los libros*: the verb agrees with what is liked, and the person takes an indirect object pronoun.',
+    tags: ['grammar', 'vocab'],
+    cloze: { text: 'A ella le {{gustan}} los perros.' },
+  },
+  {
+    id: 'stem-changing-verbs', deck: 'deck-spanish', created: 26,
+    title: 'Stem-changing verbs',
+    content: 'In the present tense, the stressed stem vowel changes in every form but nosotros and vosotros: e to ie (*quiero*), o to ue (*puedo*), e to i (*pido*).',
+    tags: ['grammar', 'conjugation'],
+    flashcard: { front: 'poder, yo form (present)?', back: 'puedo' },
+  },
+  {
+    id: 'reflexive-verbs', deck: 'deck-spanish', created: 23,
+    title: 'Reflexive verbs',
+    content: 'The action falls back on the subject, shown with *me, te, se, nos, os, se*: *me levanto a las siete*, *se ducha por la noche*.',
+    tags: ['grammar'],
+  },
+  {
+    id: 'vosotros-forms', deck: 'deck-spanish', created: 44, archived: true,
+    title: 'Vosotros forms',
+    content: 'The informal plural "you" used in Spain (*vosotros habláis*). My course uses Latin American Spanish, where *ustedes* covers it, so I archived this.',
+    tags: ['conjugation'],
+  },
+];
+
+// fromQuestion asks for the `from` note with the `to` note as its cue; toQuestion the other way round.
+const connections: Library['connections'] = [
+  { from: 'forgetting-curve', to: 'spaced-repetition', relation: 'causes', created: 39,
+    reason: 'Spaced repetition was devised to counter the steep early drop the forgetting curve shows, by reviewing just before an item would be lost.',
+    fromQuestion: 'Spaced repetition: what pattern of memory loss was it designed to counter?',
+    toQuestion: 'The forgetting curve: what study technique does it lead to?' },
+  { from: 'savings-method', to: 'forgetting-curve', relation: 'prerequisite', created: 39,
+    reason: 'The curve is plotted from savings scores, so the method comes first.',
+    fromQuestion: 'The forgetting curve: how did Ebbinghaus measure what was still remembered?',
+    toQuestion: 'The savings method: what famous result did Ebbinghaus plot with it?' },
+  { from: 'overlearning', to: 'spaced-repetition', relation: 'contrastsWith', created: 38,
+    reason: 'Both add study time; overlearning piles it into one session while spacing spreads it out, and spacing wins.',
+    fromQuestion: 'Spaced repetition: what way of adding study time in a single session does it outperform?',
+    toQuestion: 'Overlearning: what way of using the same extra study time works better?' },
+  { from: 'testing-effect', to: 'spaced-repetition', relation: 'partOf', created: 30,
+    reason: 'Each spaced review is a small test, so the testing effect is part of why spaced repetition works.',
+    fromQuestion: 'Spaced repetition: which effect explains why each review, being a small test, strengthens memory?',
+    toQuestion: 'The testing effect: which scheduling technique builds it into every review?' },
+  { from: 'retrieval-practice', to: 'testing-effect', relation: 'sameIdea', created: 20,
+    reason: 'Retrieval practice is the study habit; the testing effect is the research finding behind it.',
+    fromQuestion: 'The testing effect: what is the study habit that puts it into practice called?',
+    toQuestion: 'Retrieval practice: what is the research finding behind it called?' },
+  { from: 'working-memory', to: 'chunking', relation: 'prerequisite', created: 44,
+    reason: 'Chunking only makes sense once you know working memory holds about four items.',
+    fromQuestion: 'Chunking: what limited store does it help get around?',
+    toQuestion: 'Working memory: what strategy lets it hold more?' },
+  { from: 'method-of-loci', to: 'encoding-specificity', relation: 'exampleOf', created: 29,
+    reason: 'The route supplies the same location cues at learning and at recall, which is encoding specificity at work.',
+    fromQuestion: 'Encoding specificity: what memory technique uses a familiar route as matching cues?',
+    toQuestion: null },
+  { from: 'interleaving', to: 'spaced-repetition', relation: 'contrastsWith', created: 20,
+    reason: 'Interleaving mixes topics within a session; spacing spreads one topic across sessions. They are often confused but combine well.',
+    fromQuestion: 'Spaced repetition: what technique mixes topics within one session instead?',
+    toQuestion: 'Interleaving: what technique spreads one topic across sessions instead?' },
+  { from: 'glycolysis', to: 'krebs-cycle', relation: 'prerequisite', created: 33,
+    reason: 'Glycolysis makes the pyruvate that is converted to acetyl-CoA to feed the Krebs cycle.',
+    fromQuestion: 'The Krebs cycle: which stage produces the pyruvate that feeds it?',
+    toQuestion: 'Glycolysis: which cycle does its pyruvate go on to feed?' },
+  { from: 'electron-transport-chain', to: 'mitochondria', relation: 'partOf', created: 33,
+    reason: 'The chain sits in the inner mitochondrial membrane.',
+    fromQuestion: 'Mitochondria: which ATP-making process runs along their inner membrane?',
+    toQuestion: 'The electron transport chain: in which organelle does it sit?' },
+  { from: 'electron-transport-chain', to: 'atp', relation: 'causes', created: 33,
+    reason: 'The proton gradient the chain builds drives ATP synthase, which makes most of respiration\'s ATP.',
+    fromQuestion: 'ATP: which process makes most of it in respiration?',
+    toQuestion: 'The electron transport chain: what molecule does its proton gradient end up making?' },
+  { from: 'krebs-cycle', to: 'mitochondria', relation: 'partOf', created: 30,
+    reason: 'Runs in the mitochondrial matrix.',
+    fromQuestion: 'Mitochondria: which cycle runs in their matrix?',
+    toQuestion: 'The Krebs cycle: in which organelle does it run?' },
+  { from: 'mitochondria', to: 'endosymbiosis', relation: 'exampleOf', created: 26,
+    reason: 'Mitochondria are the textbook case of an organelle that began as an engulfed bacterium.',
+    fromQuestion: 'Endosymbiotic theory: which organelle is its textbook example?',
+    toQuestion: 'Mitochondria: which theory explains why they have their own DNA?' },
+  { from: 'mitosis', to: 'meiosis', relation: 'contrastsWith', created: 41,
+    reason: 'Two identical diploid cells versus four different haploid gametes.',
+    fromQuestion: 'Meiosis: which division gives two identical cells instead?',
+    toQuestion: 'Mitosis: which division gives four genetically different gametes instead?' },
+  { from: 'dna-replication', to: 'mitosis', relation: 'prerequisite', created: 41,
+    reason: 'The DNA must be copied before the nucleus can divide into two identical sets.',
+    fromQuestion: 'Mitosis: what must happen to the DNA before it can start?',
+    toQuestion: 'DNA replication: which kind of division depends on it having happened?' },
+  { from: 'cell-membrane', to: 'osmosis', relation: 'prerequisite', created: 37,
+    reason: 'Osmosis needs a selectively permeable membrane to happen across.',
+    fromQuestion: 'Osmosis: what structure must water cross for it to happen?',
+    toQuestion: 'The cell membrane: what movement of water happens across it?' },
+  { from: 'hannibal', to: 'punic-wars', relation: 'partOf', created: 48,
+    reason: 'Hannibal led Carthage in the Second Punic War.',
+    fromQuestion: 'The Punic Wars: which Carthaginian general crossed the Alps in the second one?',
+    toQuestion: 'Hannibal: which series of wars did he fight in?' },
+  { from: 'consuls', to: 'roman-republic', relation: 'partOf', created: 52,
+    reason: 'The two consuls were the Republic\'s chief magistrates.',
+    fromQuestion: 'The Roman Republic: what were its two chief magistrates called?',
+    toQuestion: 'Consuls: which system of government were they part of?' },
+  { from: 'senate', to: 'roman-republic', relation: 'partOf', created: 3,
+    reason: 'The senate was the Republic\'s advisory council, alongside the magistrates and assemblies.',
+    fromQuestion: 'The Roman Republic: which council of former magistrates advised it?',
+    toQuestion: 'The Senate: which form of government was it a pillar of before the emperors?' },
+  { from: 'founding-of-rome', to: 'roman-republic', relation: 'prerequisite', created: 50,
+    reason: 'The Republic began when the city founded in the 8th century BC expelled its last king.',
+    fromQuestion: null,
+    toQuestion: 'The founding of Rome: what system of government followed the kings?' },
+  { from: 'gracchi-brothers', to: 'senate', relation: 'contrastsWith', created: 25,
+    reason: 'They took land reform straight to the people\'s assembly, bypassing the senate, which had them killed.',
+    fromQuestion: 'The Senate: which reforming brothers went round it to the people\'s assembly?',
+    toQuestion: 'The Gracchi brothers: which body did they bypass, and were killed by?' },
+  { from: 'marius-reforms', to: 'julius-caesar', relation: 'causes', created: 25,
+    reason: 'Armies loyal to their general rather than the state made it possible for Caesar to march on Rome.',
+    fromQuestion: 'Julius Caesar: which army reforms made legions loyal to generals like him?',
+    toQuestion: 'The Marian reforms: which general later marched his loyal army across the Rubicon?' },
+  { from: 'julius-caesar', to: 'augustus', relation: 'prerequisite', created: 45,
+    reason: 'Augustus\'s claim rested on being Caesar\'s adopted son.',
+    fromQuestion: 'Augustus: whose adopted heir was he?',
+    toQuestion: 'Julius Caesar: who became the first emperor as his adopted heir?' },
+  { from: 'augustus', to: 'pax-romana', relation: 'causes', created: 43,
+    reason: 'Ending the civil wars and reorganising the army and provinces under Augustus began two centuries of peace.',
+    fromQuestion: 'Pax Romana: which emperor\'s settlement began it?',
+    toQuestion: 'Augustus: what two-century peace did his rule begin?' },
+  { from: 'roman-republic', to: 'augustus', relation: 'contrastsWith', created: 43,
+    reason: 'The Republic spread power among annual magistrates; Augustus concentrated it in one man while keeping the old titles.',
+    fromQuestion: 'Augustus: what system of shared, yearly offices did his rule replace?',
+    toQuestion: 'The Roman Republic: which ruler kept its forms but held power alone?' },
+  { from: 'opportunity-cost', to: 'comparative-advantage', relation: 'prerequisite', created: 39,
+    reason: 'Comparative advantage is defined by which producer has the lower opportunity cost.',
+    fromQuestion: 'Comparative advantage: which kind of cost decides who should specialise?',
+    toQuestion: 'Opportunity cost: which trade idea is built on comparing it between producers?' },
+  { from: 'sunk-cost', to: 'opportunity-cost', relation: 'contrastsWith', created: 23,
+    reason: 'Opportunity cost is forward-looking and should count; a sunk cost is past and shouldn\'t.',
+    fromQuestion: 'Opportunity cost: what kind of past, unrecoverable cost should be ignored instead?',
+    toQuestion: 'The sunk cost fallacy: what forward-looking cost should count instead?' },
+  { from: 'inflation', to: 'deflation', relation: 'contrastsWith', created: 34,
+    reason: 'Rising versus falling general price level.',
+    fromQuestion: 'Deflation: what is the opposite, a sustained rise in prices, called?',
+    toQuestion: 'Inflation: what is a sustained fall in prices called?' },
+  { from: 'monetary-policy', to: 'inflation', relation: 'causes', created: 31,
+    reason: 'Interest-rate decisions push inflation up or down; it is the main lever central banks use on it.',
+    fromQuestion: 'Inflation: what do central banks use to push it up or down?',
+    toQuestion: 'Monetary policy: what is the main thing it targets?' },
+  { from: 'supply-demand', to: 'price-elasticity', relation: 'prerequisite', created: 17,
+    reason: 'Elasticity describes the slope of the demand curve, so it needs supply and demand first.',
+    fromQuestion: 'Price elasticity of demand: which basic model does it measure the steepness of?',
+    toQuestion: 'Supply and demand: what measures how strongly quantity responds to a price change?' },
+  { from: 'marginal-utility', to: 'consumer-surplus', relation: 'prerequisite', created: 17,
+    reason: 'Buyers value earlier units more than the price because of diminishing marginal utility, which is where the surplus comes from.',
+    fromQuestion: 'Consumer surplus: which principle explains why early units are worth more than the price?',
+    toQuestion: 'Diminishing marginal utility: what area on a demand diagram does it give rise to?' },
+  { from: 'supply-demand', to: 'inflation', relation: 'causes', created: 17,
+    reason: 'When demand across the economy outgrows supply, prices rise: demand-pull inflation.',
+    fromQuestion: 'Inflation: which market model explains demand-pull price rises?',
+    toQuestion: 'Supply and demand: what economy-wide price rise follows when demand outgrows supply?' },
+  { from: 'inflation', to: 'fall-of-western-empire', relation: 'causes', created: 30,
+    reason: 'Emperors debased the silver coinage to pay troops, and the runaway prices that followed weakened the western economy.',
+    fromQuestion: 'The fall of the Western Empire: which economic problem did debasing the coinage cause?',
+    toQuestion: 'Inflation: which empire\'s decline did it help bring about?' },
+  { from: 'stem-changing-verbs', to: 'subjunctive-triggers', relation: 'prerequisite', created: 25,
+    reason: 'The present subjunctive keeps the same stem changes, so they need learning first.',
+    fromQuestion: 'Subjunctive triggers: which kind of verb keeps its stem change in the subjunctive?',
+    toQuestion: 'Stem-changing verbs: which mood keeps their stem changes after "que"?' },
+  { from: 'gustar', to: 'reflexive-verbs', relation: 'contrastsWith', created: 22,
+    reason: 'Gustar uses indirect object pronouns (le, les); reflexives use se. Easy to mix up.',
+    fromQuestion: 'Reflexive verbs: which verb uses le and les instead of se?',
+    toQuestion: 'Gustar: which kind of verb uses se instead of le?' },
+  { from: 'tener-idioms', to: 'ser-vs-estar', relation: 'contrastsWith', created: 36,
+    reason: 'English "to be" for hunger, age or cold is tener in Spanish, not ser or estar.',
+    fromQuestion: 'Ser vs. estar: which verb do Spanish speakers use for "to be hungry" instead?',
+    toQuestion: 'Tener idioms: which two verbs might an English speaker wrongly use for "I am hungry"?' },
+  { from: 'ir-a-infinitive', to: 'preterite-vs-imperfect', relation: 'contrastsWith', created: 35,
+    reason: 'The near future against the two past tenses: time reference is the first thing to decide.',
+    fromQuestion: 'Preterite vs. imperfect: which construction talks about the near future instead?',
+    toQuestion: null },
+];
+
+export const fullLibrary: Library = { topics, decks, pages, notes, connections, daysRevised: 56, due: 40 };
+
+const spareNotes = ['spaced-repetition', 'testing-effect', 'chunking'];
+
+/** A few notes, for the account a reviewer deletes. */
+export const spareLibrary: Library = {
+  topics: topics.slice(0, 1),
+  decks: decks.slice(0, 1),
+  pages: [],
+  notes: notes.filter((note) => spareNotes.includes(note.id)),
+  connections: connections.filter((each) => spareNotes.includes(each.from) && spareNotes.includes(each.to)),
+  daysRevised: 0,
+  due: 3,
+};
