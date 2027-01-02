@@ -17,7 +17,8 @@ import { Link } from 'react-router';
 import { Button } from '../../components/Button';
 import { ChevronDownIcon, OfflineIcon } from '../../components/icons';
 import { Popover } from '../../components/Popover';
-import { useOnline } from '../../frame/frameData';
+import { TurnOnAi } from '../../ai/AiOff';
+import { useAi } from '../../ai/useAi';
 import { useToday } from '../../revision/useToday';
 import { useQuery } from '../../storage/StorageProvider';
 import { NoteLinkIcon } from '../toolbarIcons';
@@ -47,7 +48,7 @@ type Props = {
 
 /** The note's deck, tags and cards, each saved on its own as it changes. */
 export function NoteDetails({ userId, id, isNew, deckId, suggestions }: Props) {
-  const online = useOnline();
+  const ai = useAi();
   const { note, change, failed } = useNoteDetails(userId, id);
   const [connectionFailed, setConnectionFailed] = useState(false);
   const { data: decks } = useQuery('decks', userId);
@@ -57,7 +58,7 @@ export function NoteDetails({ userId, id, isNew, deckId, suggestions }: Props) {
   const { data: knownTags } = useQuery('tags', userId);
   const ready = decks && archivedDecks && topics && knownTags && (note || isNew);
   const disabled = !note;
-  const shown = online ? suggestions : undefined;
+  const shown = ai === 'on' ? suggestions : undefined;
   const choices = decks && topics ? deckChoices(decks, topics) : [];
   const tags = tagsOf(note);
   const filing = useFiling(userId, note, change, choices, knownTags, shown, suggestions?.decided);
@@ -67,7 +68,15 @@ export function NoteDetails({ userId, id, isNew, deckId, suggestions }: Props) {
 
   return (
     <aside className="note-details" aria-label="Note details">
-      {!online && (
+      {ai === 'off' && (
+        <div className="note-offline">
+          <span className="note-offline-text">
+            <strong>AI is off, so it suggests nothing for your notes.</strong>
+          </span>
+          <TurnOnAi />
+        </div>
+      )}
+      {ai === 'offline' && (
         <div className="note-offline">
           <OfflineIcon className="note-offline-icon" size={20} />
           <span className="note-offline-text">

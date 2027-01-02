@@ -3,6 +3,8 @@ import type { SavedFromPage } from '@memorylab/storage';
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
 
+import { TurnOnAi } from '../../ai/AiOff';
+import { useAi } from '../../ai/useAi';
 import { AlertDialog, AlertDialogClose } from '../../components/AlertDialog';
 import { Button } from '../../components/Button';
 import { OfflineIcon } from '../../components/icons';
@@ -29,6 +31,7 @@ export function ExtractPanel({
   extraction: Extraction;
   pageText: () => string;
 }) {
+  const off = useAi() === 'off';
   const { state, online, saving, saveFailed } = extraction;
   const headingId = useId();
   const drafted = state === 'extracting' ? null : extraction.drafted;
@@ -38,7 +41,15 @@ export function ExtractPanel({
 
   return (
     <aside className="note-details" aria-label="Notes from this page">
-      {!online && (
+      {off && (
+        <div className="note-offline">
+          <span className="note-offline-text">
+            <strong>AI is off, so it can’t extract notes.</strong>
+          </span>
+          <TurnOnAi />
+        </div>
+      )}
+      {!online && !off && (
         <div className="note-offline">
           <OfflineIcon className="note-offline-icon" size={20} />
           <span className="note-offline-text">

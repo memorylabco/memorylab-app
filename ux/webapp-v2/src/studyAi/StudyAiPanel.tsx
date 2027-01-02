@@ -6,6 +6,8 @@ import { linkedToo } from '@memorylab/agent/screenContext';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
+import { TurnOnAi } from '../ai/AiOff';
+import { useAi } from '../ai/useAi';
 import { useAuth } from '../auth/AuthProvider';
 import { Button } from '../components/Button';
 import { CheckIcon, ChevronDownIcon, PlusIcon } from '../components/icons';
@@ -324,6 +326,18 @@ function ThreadList({ threads, onOpen }: { threads: ThreadOutline[]; onOpen: (id
   );
 }
 
+function Off() {
+  return (
+    <div className="study-ai-offline-note">
+      <h2>AI is off</h2>
+      <p>Study AI can’t answer, and no quizzes or suggestions are made.</p>
+      <div>
+        <TurnOnAi />
+      </div>
+    </div>
+  );
+}
+
 function Offline({ threads, onOpen }: { threads: ThreadOutline[]; onOpen: (id: string) => void }) {
   return (
     <div className="study-ai-offline">
@@ -385,6 +399,7 @@ export function StudyAiPanel({ place, online, thread, question, selection, box, 
   const current = threads.find((thread) => thread.id === ai.threadId);
   const title = current?.name ?? 'New thread';
   const showOffline = !online && !ai.threadId;
+  const aiOff = useAi() === 'off';
 
   useLayoutEffect(() => {
     actions.current = ai;
@@ -477,7 +492,7 @@ export function StudyAiPanel({ place, online, thread, question, selection, box, 
                 <PlusIcon size={16} strokeWidth="2.4" />
               </Button>
             ) : (
-              <span className="study-ai-badge">Offline</span>
+              <span className="study-ai-badge">{aiOff ? 'Off' : 'Offline'}</span>
             )}
           </>,
           controls,
@@ -485,7 +500,11 @@ export function StudyAiPanel({ place, online, thread, question, selection, box, 
 
       <div ref={body} className="study-ai-body" onScroll={onScroll}>
         {showOffline ? (
+          aiOff ? (
+            <Off />
+          ) : (
           <Offline threads={threads} onOpen={(id) => void ai.openThread(id)} />
+          )
         ) : (
           <>
             {online && context && !ai.explaining && <ContextChip context={context} />}
@@ -507,7 +526,8 @@ export function StudyAiPanel({ place, online, thread, question, selection, box, 
                 <Question question={ai.question} disabled={ai.busy || !online} onAnswer={(value) => ai.answer(value)} />
               </div>
             )}
-            {!online && (
+            {aiOff && <Off />}
+            {!online && !aiOff && (
               <div className="study-ai-offline-note">
                 <h2>Study AI needs a connection</h2>
                 <p>It comes back on its own when you’re online.</p>

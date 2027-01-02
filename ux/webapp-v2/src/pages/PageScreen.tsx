@@ -24,6 +24,7 @@ import { shortTitle, useToast } from '../components/Toast';
 import { ImagesLeftOut } from '../editor/imagesLeftOut';
 import { showDocument } from '../editor/noteMarkdown';
 import { drawAtOnce, DrawAtOnceLink } from '../frame/DrawAtOnceLink';
+import { useAi } from '../ai/useAi';
 import { useOnline } from '../frame/frameData';
 import { isOpenAgain, useScreenLocation } from '../frame/screenLocation';
 import { useScreenTitle } from '../frame/screenTitle';
@@ -270,7 +271,7 @@ function PageForm({
     onUpdate: ({ transaction }) => transaction.docChanged && changed(),
   });
   editorRef.current = editor;
-  const extraction = useExtraction(userId, id, online);
+  const extraction = useExtraction(userId, id, useAi() === 'on');
 
   const tree = pageTree(family?.pages ?? []);
   const parent = parentId ? pageTrail(tree, parentId).at(-1) : undefined;

@@ -1,7 +1,7 @@
 import { outcomeSaid, outcomesSaid, quizLabel, rightCount, sentence, type QuizRecord } from '@memorylab/agent/quiz';
 import { useEffect, useId, useState } from 'react';
 
-import { useOnline } from '../frame/frameData';
+import { useAi } from '../ai/useAi';
 import { timeAgo } from '../timeAgo';
 import { useQuiz } from './QuizProvider';
 import './QuizResult.css';
@@ -18,7 +18,7 @@ function FinishedAgo({ at }: { at: number }) {
 /** A finished quiz in its Study AI thread. */
 export function QuizResult({ record }: { record: QuizRecord }) {
   const quiz = useQuiz();
-  const online = useOnline();
+  const online = useAi() === 'on';
   const [open, setOpen] = useState(false);
   const answers = useId();
   return (

@@ -2,9 +2,8 @@ import { aiClient, type Ai } from '@memorylab/agent/ai';
 import { questionAgain, writeQuestions, type MissedQuestion, type QuizMaterial, type QuizQuestion, type QuizRecord, type QuizScope } from '@memorylab/agent/quiz';
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { aiFetch } from '../ai/useAi';
 import { useAuth } from '../auth/AuthProvider';
-import { authorisedFetch } from '../auth/authorisedFetch';
-import { contentApiUrl } from '../auth/config';
 import { useToast } from '../components/Toast';
 import { useStorage } from '../storage/StorageProvider';
 import { textOnScreen } from '../studyAi/onScreen';
@@ -101,7 +100,7 @@ export function QuizProvider({ children, onOpenThread }: { children: ReactNode; 
           return null;
         }
         setUnopened(null);
-        const ai = aiClient(authorisedFetch(contentApiUrl, user.idToken));
+        const ai = aiClient(aiFetch(storage, user));
         const questions = writeQuestions(ai, material);
         // The card reports a failure; this keeps it from being unhandled before the card has mounted.
         questions.catch(() => {});
@@ -137,7 +136,7 @@ export function QuizProvider({ children, onOpenThread }: { children: ReactNode; 
           scope: record.scope,
           material: { title: record.title, from: 'one question', count: 1, items: [question.source], others: [] },
           questions: Promise.resolve([question]),
-          ai: aiClient(authorisedFetch(contentApiUrl, user.idToken)),
+          ai: aiClient(aiFetch(storage, user)),
           again,
           threadId,
         });

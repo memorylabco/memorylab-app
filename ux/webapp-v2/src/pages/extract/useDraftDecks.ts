@@ -1,11 +1,11 @@
 import { askQueue } from '@memorylab/storage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { aiFetch } from '../../ai/useAi';
 import { useAuth } from '../../auth/AuthProvider';
-import { authorisedFetch } from '../../auth/authorisedFetch';
 import { contentApiUrl } from '../../auth/config';
 import { deckChoices, type DeckChoice } from '../../notes/details/choices';
-import { useQuery } from '../../storage/StorageProvider';
+import { useQuery, useStorage } from '../../storage/StorageProvider';
 import { suggestDeck } from '../../suggestions/suggestDeck';
 import type { KeptDraft } from './useExtraction';
 
@@ -22,6 +22,7 @@ export function useDraftDecks(
   onAnswer: (draftId: string, deckId: string | null) => void,
 ) {
   const { user } = useAuth();
+  const storage = useStorage();
   const { data: decks } = useQuery('decks', userId);
   const { data: topics } = useQuery('topics', userId);
   const [failed, setFailed] = useState<string[]>([]);
@@ -57,7 +58,7 @@ export function useDraftDecks(
       if (!draft || !signedIn || now.length === 0) return started!.forget(id);
       try {
         const sent = now.map(({ id, title }) => ({ id: id!, title }));
-        const deckId = await suggestDeck(authorisedFetch(contentApiUrl, signedIn.idToken), draft, sent, signal);
+        const deckId = await suggestDeck(aiFetch(storage, signedIn), draft, sent, signal);
         if (signal.aborted) return;
         // An answer is dropped while the draft is being saved, and wanted again if that fails.
         started!.forget(id);

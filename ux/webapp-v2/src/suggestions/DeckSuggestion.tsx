@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 
 import { filterFrom, type ListedNote } from '../allNotes/allNotesView';
 import { AllNotes } from '../allNotes/AllNotes';
+import { TurnOnAi } from '../ai/AiOff';
 import { useAuth } from '../auth/AuthProvider';
 import { ChevronDownIcon, PlusIcon } from '../components/icons';
 import { Popover } from '../components/Popover';
@@ -11,6 +12,12 @@ import { DeckChoices, type DeckChoice } from '../notes/details/choices';
 import { useStorage } from '../storage/StorageProvider';
 import { useDeckSuggestions } from './useDeckSuggestions';
 import './DeckSuggestion.css';
+
+const offHint = (
+  <>
+    AI is off, so it suggests no decks. You can still move notes to a deck yourself. <TurnOnAi />
+  </>
+);
 
 /** All notes, where the Ungrouped filter offers the AI's deck for each note. */
 export function AllNotesWithSuggestions({ headerActions }: { headerActions?: ReactNode }) {
@@ -27,6 +34,8 @@ function WithSuggestions({ userId, headerActions }: { userId: string; headerActi
 
   const hint = !ungrouped
     ? undefined
+    : suggestions.off
+      ? offHint
     : !suggestions.online
       ? 'You’re offline, so AI suggestions are paused. You can still move notes to a deck yourself.'
       : suggestions.hasDecks

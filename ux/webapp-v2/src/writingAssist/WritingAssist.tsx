@@ -6,14 +6,14 @@ import { useEditorState, type Editor } from '@tiptap/react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 
+import { TurnOnAi } from '../ai/AiOff';
+import { aiFetch, useAi } from '../ai/useAi';
 import { useAuth } from '../auth/AuthProvider';
-import { authorisedFetch } from '../auth/authorisedFetch';
-import { contentApiUrl } from '../auth/config';
 import { Button } from '../components/Button';
 import { useToast } from '../components/Toast';
 import { focusNow } from '../editor/focusNow';
-import { useOnline } from '../frame/frameData';
 import { shortcutKeyLabel, withShortcutKey } from '../frame/shortcuts';
+import { useStorage } from '../storage/StorageProvider';
 import { applyAnswer, askedRange, followRange, stopFollowing } from './askSelection';
 import './WritingAssist.css';
 
@@ -101,7 +101,9 @@ function Prompt({
   onDiscard: (kept: Kept | undefined, closeToast: () => void) => (() => void) | undefined;
 }) {
   const { user } = useAuth();
-  const online = useOnline();
+  const storage = useStorage();
+  const aiState = useAi();
+  const online = aiState === 'on';
   const toast = useToast();
   const key = shortcutKeyLabel();
   const [typed, setTyped] = useState('');
@@ -142,7 +144,7 @@ function Prompt({
     inFlight.current = controller;
     setRequest(next);
     setReply({ status: 'asking' });
-    const ai = aiClient(authorisedFetch(contentApiUrl, user.idToken));
+    const ai = aiClient(aiFetch(storage, user));
     const settle = (next: Reply) => {
       if (controller.signal.aborted || inFlight.current !== controller) return;
       inFlight.current = null;
@@ -250,7 +252,12 @@ function Prompt({
       </div>
 
       <div className="writing-assist-body">
-        {!online && <p className="writing-assist-note">You’re offline, so AI is paused. It comes back when you reconnect.</p>}
+        {aiState === 'off' && (
+          <p className="writing-assist-note">
+            AI is off, so it can’t rewrite this. <TurnOnAi />
+          </p>
+        )}
+        {aiState === 'offline' && <p className="writing-assist-note">You’re offline, so AI is paused. It comes back when you reconnect.</p>}
         {online && !intact && <p className="writing-assist-note">This text changed after you asked. Select it again and press {key}J.</p>}
         {reply.status === 'failed' && (
           <p role="alert" className="writing-assist-note">

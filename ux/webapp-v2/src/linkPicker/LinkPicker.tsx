@@ -13,15 +13,13 @@ import { useEditorState, type Editor } from '@tiptap/react';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
+import { aiFetch, useAi } from '../ai/useAi';
 import { useAuth } from '../auth/AuthProvider';
-import { authorisedFetch } from '../auth/authorisedFetch';
-import { contentApiUrl } from '../auth/config';
 import { PlusIcon } from '../components/icons';
 import { useToast } from '../components/Toast';
 import { useActiveOption, useCaretPopupPlace } from '../editor/caretPopup';
 import { linkQuery, linkTo } from '../editor/noteLinkTrigger';
 import { writeNoteMarkdown } from '../editor/noteMarkdown';
-import { useOnline } from '../frame/frameData';
 import { Marked } from '../search/Marked';
 import { useQuery, useStorage } from '../storage/StorageProvider';
 import { nearestNotes } from '../suggestions/relatedNotes';
@@ -69,9 +67,10 @@ function useRelated({
   title,
   query,
   asked,
-}: LinkPickerProps & { query: LinkQuery; asked: Map<string, Related> }): 'offline' | 'asking' | RelatedNote[] {
+}: LinkPickerProps & { query: LinkQuery; asked: Map<string, Related> }): 'off' | 'offline' | 'asking' | RelatedNote[] {
   const { user } = useAuth();
-  const online = useOnline();
+  const storage = useStorage();
+  const ai = useAi();
   const [found, setFound] = useState<{ key: string; matches: RelatedNote[] }>();
   // The note as it was when the picker opened, without the `[[` being typed.
   const [note] = useState(() => ({
@@ -79,7 +78,7 @@ function useRelated({
     content: writeNoteMarkdown(editor, editor.state.tr.delete(query.from, query.to).doc.toJSON()),
   }));
   const key = `${note.title}\n${note.content}`;
-  const allowed = online && !!user && user.id === userId && saysEnough(note);
+  const allowed = ai === 'on' && !!user && user.id === userId && saysEnough(note);
 
   const latest = useRef(user);
   latest.current = user;
@@ -90,7 +89,7 @@ function useRelated({
     let current = true;
     let asking = asked.get(key);
     if (!asking) {
-      asking = nearestNotes(authorisedFetch(contentApiUrl, asker.idToken), noteId, note);
+      asking = nearestNotes(aiFetch(storage, asker), noteId, note);
       asked.set(key, asking);
       asking.catch(() => asked.delete(key));
     }
@@ -101,9 +100,9 @@ function useRelated({
     return () => {
       current = false;
     };
-  }, [allowed, asked, key, note, noteId]);
+  }, [allowed, asked, key, note, noteId, storage]);
 
-  if (!online) return 'offline';
+  if (ai !== 'on') return ai;
   if (!allowed) return [];
   return found?.key === key ? found.matches : 'asking';
 }
@@ -253,7 +252,7 @@ function Picker(props: LinkPickerProps & { query: LinkQuery; asked: Map<string, 
   );
 
   const relatedNote =
-    related === 'offline' ? 'You’re offline, so AI suggestions are paused.' : related === 'asking' ? 'Finding related notes…' : undefined;
+    related === 'off' ? 'AI is off, so related notes are too.' : related === 'offline' ? 'You’re offline, so AI suggestions are paused.' : related === 'asking' ? 'Finding related notes…' : undefined;
 
   return createPortal(
     // The editor keeps the focus while the picker is used with the mouse.
