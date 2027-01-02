@@ -232,6 +232,21 @@ export const test = base.extend<Fixtures>({
 
 export type Tabs = Fixtures['tabs'];
 
+/** Keeps every tab from opening the database, by holding its lock, until the returned function lets them. */
+export async function holdDatabase(page: Page, name: string) {
+  await page.evaluate(
+    (lock) =>
+      new Promise<void>((held) => {
+        void navigator.locks.request(lock, () => {
+          held();
+          return new Promise<void>((release) => Object.assign(window, { release }));
+        });
+      }),
+    `${name}-database`,
+  );
+  return () => page.evaluate(() => (window as unknown as { release(): void }).release());
+}
+
 export { expect };
 
 export const note = (title: string) => ({ title, content: `Written by a browser test: ${title}` });

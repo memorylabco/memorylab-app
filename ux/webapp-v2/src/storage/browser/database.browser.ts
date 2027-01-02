@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { expect, note, test, type Tabs } from './fixtures';
+import { expect, holdDatabase, note, test, type Tabs } from './fixtures';
 import type { TestAction } from '../protocol';
 
 test('serves v2 without cross-origin isolation', async ({ page }) => {
@@ -50,21 +50,6 @@ test('opens a database whose pool a page left with too few files, as one left wh
 
   expect(await tab.read('getDocument', 'alice', 'n1')).toEqual(created);
 });
-
-/** Keeps every tab from opening the database, by holding its lock, until the returned function lets them. */
-async function holdDatabase(page: Page, name: string) {
-  await page.evaluate(
-    (lock) =>
-      new Promise<void>((held) => {
-        void navigator.locks.request(lock, () => {
-          held();
-          return new Promise<void>((release) => Object.assign(window, { release }));
-        });
-      }),
-    `${name}-database`,
-  );
-  return () => page.evaluate(() => (window as unknown as { release(): void }).release());
-}
 
 test("a tab that fails to make its pool's missing files as another takes the database lets that one open it", async ({ page, tabs }) => {
   await leaveShortPool(page, tabs.name);
