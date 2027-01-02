@@ -9,6 +9,7 @@ import { Saves, StoppedSaves } from '../saving/Saves';
 import { useSaves } from '../saving/useSaves';
 import { signOut } from '../session/session';
 import { useAccount } from '../session/useAccount';
+import { V1Notes } from '../v1Leftovers/V1Notes';
 import { openWelcome, watchPractice } from '../welcome/practice';
 import { PracticeNote } from '../welcome/PracticeNote';
 import { WriteNote } from '../writing/WriteNote';
@@ -52,6 +53,7 @@ export function Home() {
         )}
         {account && agreed && (
           <>
+            <V1Notes key={account.id} account={account.id} />
             {showsSave && <Saves account={account.id} saves={saves} />}
             <StoppedSaves stopped={saves.stopped} />
             {/* What is being written or picked stays while a save is shown. */}

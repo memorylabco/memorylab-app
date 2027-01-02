@@ -21,12 +21,20 @@ function v1State(key: string): unknown {
   }
 }
 
+/** What v1 kept of who was signed in to it. Its web app kept it in localStorage, and its extension in the extension's own. */
+export type V1Session = { user?: unknown; isAnonymous?: unknown; anonymousUserId?: unknown };
+
+const webSession = (): V1Session => ({
+  user: v1State('user'),
+  isAnonymous: v1State('isAnonymous'),
+  anonymousUserId: v1State('anonymousUserId'),
+});
+
 /** The guests v1's session names: the guest signed in, or the one whose notes waited to be moved to an account. */
-function v1Guests(): Set<unknown> {
+function guestsOf({ user, isAnonymous, anonymousUserId: waiting }: V1Session): Set<unknown> {
   const guests = new Set<unknown>();
-  const user = v1State('user') as { id?: unknown } | undefined;
-  if (v1State('isAnonymous') === true && typeof user?.id === 'string') guests.add(user.id);
-  const waiting = v1State('anonymousUserId');
+  const id = (user as { id?: unknown } | undefined)?.id;
+  if (isAnonymous === true && typeof id === 'string') guests.add(id);
   if (typeof waiting === 'string') guests.add(waiting);
   return guests;
 }
@@ -54,20 +62,28 @@ async function storedDocuments(): Promise<Record<string, unknown>[]> {
   }
 }
 
+type V1Read = { session?: V1Session; deletions?: boolean };
+
 /**
- * The documents v1 kept in this browser for the account and for a guest its session names, without RxDB's own fields,
- * or undefined where v1 left no database. Nobody else's are returned, nor deleted ones.
+ * The documents v1 kept in this browser for the account, if one is given, and for a guest its session names, without
+ * RxDB's own fields, or undefined where v1 left no database. Nobody else's are returned, nor deleted ones, but for the
+ * account's own with `deletions`.
  */
-export async function v1Content(userId: string): Promise<ContentDocument[] | undefined> {
+export async function v1Content(
+  userId: string | undefined,
+  { session = webSession(), deletions = false }: V1Read = {},
+): Promise<ContentDocument[] | undefined> {
   const databases = await v1Databases();
   if (databases.length === 0) return undefined;
   if (!databases.includes(contentDatabase)) return [];
-  const owners = v1Guests().add(userId);
+  const owners = guestsOf(session);
+  if (userId !== undefined) owners.add(userId);
   return (await storedDocuments()).flatMap((row) => {
     // RxDB stores _deleted as '1' or '0', for IndexedDB to index it.
     const { _deleted: _d, _meta: _m, _rev: _r, _attachments: _a, ...fields } = row;
-    if (isDeleted(row) || !owners.has(fields.userId)) return [];
-    return [{ ...fields, _deleted: false } as ContentDocument];
+    const deleted = isDeleted(row);
+    if (!owners.has(fields.userId) || (deleted && !(deletions && fields.userId === userId))) return [];
+    return [{ ...fields, _deleted: deleted } as ContentDocument];
   });
 }
 
@@ -135,8 +151,8 @@ async function opened(name: string): Promise<IDBDatabase> {
  * open can have written it again or others since. The database goes too once it holds nothing of anyone's. It throws
  * if it can't be sure what is left, having deleted nothing of anyone else's.
  */
-export async function eraseV1Content(userId: string, leftovers: ContentDocument[]): Promise<void> {
-  const owners = v1Guests().add(userId);
+export async function eraseV1Content(userId: string, leftovers: ContentDocument[], session = webSession()): Promise<void> {
+  const owners = guestsOf(session).add(userId);
   const names = await v1Databases();
   if (names.length === 0) return;
   const read = new Map<unknown, unknown>(leftovers.map((doc) => [doc.id, doc.updatedAt]));

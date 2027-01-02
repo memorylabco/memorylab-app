@@ -19,7 +19,10 @@ beforeEach(() => {
   api = fakeContentApi('https://api.example/api');
 });
 
-const signIn = (email = 'ada@example.com') => act(() => chrome.storage.local.set({ agreed: true, session: api.signIn(email) }));
+async function signIn(email = 'ada@example.com') {
+  await screen.findAllByRole('button', { name: 'I have an account: agree and sign in' });
+  await act(() => chrome.storage.local.set({ agreed: true, session: api.signIn(email) }));
+}
 const signOut = async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
   await screen.findByRole('button', { name: 'Agree and sign up to start saving' });

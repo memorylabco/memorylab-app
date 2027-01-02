@@ -36,7 +36,8 @@ export class Refused extends Error {
   }
 }
 
-async function ask<Reply>(account: string, path: string, body?: object, signal?: AbortSignal): Promise<Reply> {
+/** Asks the content API as `account`, and throws SignedOut where someone else is signed in by then. */
+export async function ask<Reply>(account: string, path: string, body?: object, signal?: AbortSignal): Promise<Reply> {
   const response = await sendAs(account)(
     path,
     body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal } : { method: 'GET', signal },
@@ -108,10 +109,10 @@ function documentOf({ id, createdAt, title, content, deck, draftedCard, ...cards
   };
 }
 
-type PushRow = { newDocumentState: ContentDocument; assumedMasterState?: ContentDocument };
+export type PushRow = { newDocumentState: ContentDocument; assumedMasterState?: ContentDocument };
 
 /** Resolves to the server's copy of each document that it holds another version of, and so didn't write. */
-const push = (account: string, rows: PushRow[]) => ask<ContentDocument[]>(account, '/sync/push', rows);
+export const push = (account: string, rows: PushRow[]) => ask<ContentDocument[]>(account, '/sync/push', rows);
 
 /** Saves new notes, first due the day after. One already saved, whose answer was lost, stays as it is. */
 export async function saveNotes(account: string, drafts: Draft[]): Promise<void> {
