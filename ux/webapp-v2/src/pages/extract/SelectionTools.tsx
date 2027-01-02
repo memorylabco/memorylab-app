@@ -1,6 +1,7 @@
 import { useEditorState, type Editor } from '@tiptap/react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 
+import { useAi } from '../../ai/useAi';
 import { BoldIcon } from '../../notes/toolbarIcons';
 import { selectedText } from './pageText';
 import type { Extraction } from './useExtraction';
@@ -9,6 +10,7 @@ const GAP = 8;
 
 /** Extract notes and Bold, over the text selected in the page. */
 export function SelectionTools({ editor, extraction }: { editor: Editor; extraction: Extraction }) {
+  const ai = useAi();
   const { from, to, hasText, bold } = useEditorState({
     editor,
     selector: ({ editor: current }) => ({
@@ -79,7 +81,7 @@ export function SelectionTools({ editor, extraction }: { editor: Editor; extract
         type="button"
         className="extract-tool extract-tool-main"
         disabled={off}
-        title={extraction.online ? undefined : 'Extracting notes needs a connection'}
+        title={extraction.online ? undefined : ai === 'off' ? 'AI is off' : 'Extracting notes needs a connection'}
         onClick={() => extraction.extract(selectedText(editor), 'selection')}
       >
         <ExtractIcon />

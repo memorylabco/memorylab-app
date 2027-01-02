@@ -1,5 +1,6 @@
 import { useId, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 
+import { useAi } from '../ai/useAi';
 import { Button } from '../components/Button';
 import './panelFrame.css';
 
@@ -38,6 +39,7 @@ export function Composer({
   onStop?: () => void;
   boxRef: RefObject<HTMLTextAreaElement | null>;
 }) {
+  const aiOff = useAi() === 'off';
   const field = useId();
   const disabled = !online || off;
   const submit = () => {
@@ -65,7 +67,7 @@ export function Composer({
           id={field}
           rows={2}
           disabled={!online}
-          placeholder={!online ? 'Study AI is offline' : placeholder}
+          placeholder={aiOff ? 'AI is off' : !online ? 'Study AI is offline' : placeholder}
           onKeyDown={onKeyDown}
         />
         {busy ? (

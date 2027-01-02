@@ -676,6 +676,10 @@ export const network = {
   // The content API's capture-suggest reply, already filtered as the API filters the model's.
   suggest: undefined as ((capture: any) => unknown) | undefined,
   suggestFails: undefined as 400 | 502 | undefined,
+  // Its reply when asked for a card, of a kind named or of one it picks. Undefined answers 400, as an API from before
+  // it could pick a kind does.
+  draft: undefined as ((capture: any) => unknown) | undefined,
+  draftFails: undefined as 502 | undefined,
   // The ids of the caller's notes nearest in meaning to the text, nearest first, as the content API's vector
   // search finds them before leaving any out. Undefined answers 404, as while the server's graph is off.
   nearest: undefined as ((text: string) => string[]) | undefined,
@@ -801,7 +805,13 @@ function contentApi(req: Request): Reply | undefined {
       if (req.body?.preset === 'capture-suggest') {
         const capture = req.body.capture;
         if (!capture) return { status: 400, body: { error: 'Capture is required' } };
-        if (![undefined, null, 'flashcard', 'cloze'].includes(capture.kind)) return { status: 400, body: { error: 'Kind must be flashcard, cloze or null' } };
+        if (![undefined, null, 'flashcard', 'cloze', ...(network.draft ? ['pick'] : [])].includes(capture.kind)) {
+          return { status: 400, body: { error: 'Kind must be flashcard, cloze or null' } };
+        }
+        if (capture.kind && network.draft) {
+          if (network.draftFails) return { status: network.draftFails, body: { error: 'The AI reply could not be used.' } };
+          return { status: 200, body: { text: JSON.stringify({ flashcard: null, cloze: null, deckId: null, tags: [], ...(network.draft(capture) as object) }) } };
+        }
         if (network.suggestFails) return { status: network.suggestFails, body: { error: 'The AI reply could not be used.' } };
         if (!network.suggest) return { status: 503 };
         return { status: 200, body: { text: JSON.stringify(network.suggest(capture)) } };
@@ -977,6 +987,8 @@ export function resetFakes() {
   network.modelFails = false;
   network.suggest = undefined;
   network.suggestFails = undefined;
+  network.draft = undefined;
+  network.draftFails = undefined;
   network.nearest = undefined;
   network.relatedFails = false;
   network.reports = [];

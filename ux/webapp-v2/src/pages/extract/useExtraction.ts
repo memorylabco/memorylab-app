@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { aiFetch } from '../../ai/useAi';
 import { useAuth } from '../../auth/AuthProvider';
-import { authorisedFetch } from '../../auth/authorisedFetch';
 import { contentApiUrl } from '../../auth/config';
 import { forgetForm, keepForm, takeForm } from '../../notes/unsavedForms';
 import type { DeckChoice } from '../../notes/details/choices';
@@ -110,7 +110,8 @@ export function useExtraction(userId: string, pageId: string, online: boolean): 
     if (online || !request.current) return;
     request.current.abort();
     request.current = null;
-    setState('stopped');
+    // AI turned off stops it too, and the panel says so.
+    setState(navigator.onLine ? 'idle' : 'stopped');
   }, [online]);
 
   useEffect(() => {
@@ -128,7 +129,7 @@ export function useExtraction(userId: string, pageId: string, online: boolean): 
     request.current = controller;
     setSaveFailed(false);
     setState('extracting');
-    extractNotes(authorisedFetch(contentApiUrl, user.idToken), text, controller.signal)
+    extractNotes(aiFetch(storage, user), text, controller.signal)
       .then(
         (drafts) => {
           if (controller.signal.aborted) return;

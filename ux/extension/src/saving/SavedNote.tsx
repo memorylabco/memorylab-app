@@ -71,7 +71,7 @@ export function SavedNote({
         note={note}
         kind={kind}
         disabled={!onChange || changing}
-        online={online}
+        canRewrite={online}
         onEdit={edit}
         onRemove={() => void change({ [kind]: undefined })}
         onRewrite={

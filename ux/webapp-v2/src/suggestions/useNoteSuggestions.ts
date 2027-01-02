@@ -2,9 +2,8 @@ import { linkedNotes, noteTitle, nothingSettled, type ContentDocument, type Note
 import type { Decided, RelatedNote } from '@memorylab/storage';
 import { useMemo, useRef, useState } from 'react';
 
+import { aiFetch } from '../ai/useAi';
 import { useAuth } from '../auth/AuthProvider';
-import { authorisedFetch } from '../auth/authorisedFetch';
-import { contentApiUrl } from '../auth/config';
 import { deckChoices } from '../notes/details/choices';
 import type { PanelSuggestions } from '../notes/details/suggestions';
 import { useQuery, useStorage } from '../storage/StorageProvider';
@@ -59,7 +58,7 @@ export function useNoteSuggestions({
   const ready = allowed && !!signedIn && !!sentDecks && !!knownTags && mode !== undefined;
 
   const suggest = (note: NoteText, signal: AbortSignal, decks = sentDecks!, tags = knownTags!) =>
-    suggestForCapture(authorisedFetch(contentApiUrl, signedIn!.idToken), { noteId: id, ...note, decks, tags, suggestNewTags: true }, signal);
+    suggestForCapture(aiFetch(storage, signedIn!), { noteId: id, ...note, decks, tags, suggestNewTags: true }, signal);
   // The note can be left before what the screen reads has come, so what an ask needs is read again here.
   const suggestOnceLeft = async (note: NoteText) => {
     const [decks, topics, tags] = await Promise.all([storage.read('decks', userId), storage.read('topics', userId), storage.read('tags', userId)]);
@@ -84,7 +83,7 @@ export function useNoteSuggestions({
   );
   // A failed ask answers none, so related notes found for text since rewritten go.
   const nearest = useAskOnPause(isNew && ready, text, read, (note, signal) =>
-    nearestNotes(authorisedFetch(contentApiUrl, signedIn!.idToken), id, note, signal).catch((): RelatedNote[] => []),
+    nearestNotes(aiFetch(storage, signedIn!), id, note, signal).catch((): RelatedNote[] => []),
   );
   const { data: found } = useQuery('notesWithIds', userId, nearest?.map((note) => note.id) ?? []);
   const cards = useCardDraft({ userId, id, allowed: (isNew || isBegun) && allowed, note, text, read });

@@ -1,9 +1,7 @@
 import { draftCard, type ContentDocument } from '@memorylab/core';
 
+import { aiFetch, useAi } from '../../ai/useAi';
 import { useAuth } from '../../auth/AuthProvider';
-import { authorisedFetch } from '../../auth/authorisedFetch';
-import { contentApiUrl } from '../../auth/config';
-import { useOnline } from '../../frame/frameData';
 import { useStorage } from '../../storage/StorageProvider';
 import { DraftedCardLine } from './DraftedCardLine';
 import type { CardKind } from './fields';
@@ -29,15 +27,15 @@ export function DraftedCard({
 }) {
   const { user } = useAuth();
   const storage = useStorage();
-  const online = useOnline();
+  const canRewrite = useAi() === 'on';
 
   const rewrite = async (as: CardKind, signal: AbortSignal) => {
     if (!user) return false;
     onChoose?.();
     const text = { noteId: note.id, title: String(note.title ?? ''), content: String(note.content ?? '') };
-    const drafted = await draftCard(authorisedFetch(contentApiUrl, user.idToken), text, as, signal);
+    const drafted = await draftCard(aiFetch(storage, user), text, as, signal);
     return !!drafted && storage.write('rewriteDraft', userId, note.id, drafted);
   };
 
-  return <DraftedCardLine note={note} kind={kind} disabled={disabled} online={online} onEdit={onEdit} onRemove={onRemove} onRewrite={rewrite} />;
+  return <DraftedCardLine note={note} kind={kind} disabled={disabled} canRewrite={canRewrite} onEdit={onEdit} onRemove={onRemove} onRewrite={rewrite} />;
 }

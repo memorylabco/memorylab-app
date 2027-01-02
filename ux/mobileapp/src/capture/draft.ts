@@ -1,9 +1,7 @@
-import { clozeAnswers, fillBlanks, type ContentDocument } from '@memorylab/core';
+import { clozeAnswers, clozeOf, fillBlanks, flashcardOf, untouchedDraft, type Card, type CardKind, type Cloze, type ContentDocument, type Flashcard } from '@memorylab/core';
 import type { NoteFields } from '@memorylab/storage';
 
-// The fields the web's note editor (RevisionNoteEditor) keeps for each card.
-export type Flashcard = { front: string; back: string; hint: string };
-export type Cloze = { title: string; text: string };
+export type { CardKind, Cloze, Flashcard };
 
 export type NoteDraft = {
   title: string;
@@ -12,25 +10,50 @@ export type NoteDraft = {
   tags: string[];
   flashcard?: Flashcard;
   cloze?: Cloze;
+  /** The card the AI last drafted for the note, as it drafted it. It is never changed here. */
+  drafted?: unknown;
 };
 
 export const emptyDraft: NoteDraft = { title: '', content: '', deckId: null, tags: [] };
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
-// Reads cards as the web's editor does, so a flashcard with only a hint counts as none.
 export function draftOf(note: ContentDocument): NoteDraft {
-  const { flashcard, cloze } = note;
+  const [flashcard, cloze] = [flashcardOf(note), clozeOf(note)];
   return {
     title: text(note.title),
     content: text(note.content),
     deckId: typeof note.topicId === 'string' ? note.topicId : null,
     tags: Array.isArray(note.tags) ? note.tags.filter((tag): tag is string => typeof tag === 'string') : [],
-    ...((flashcard?.front || flashcard?.back) && {
-      flashcard: { front: text(flashcard.front), back: text(flashcard.back), hint: text(flashcard.hint) },
-    }),
-    ...(cloze?.text && { cloze: { title: text(cloze.title), text: text(cloze.text) } }),
+    ...(flashcard && { flashcard }),
+    ...(cloze && { cloze }),
+    ...(note.draftedCard && { drafted: note.draftedCard }),
   };
+}
+
+const cardsWithDraft = ({ flashcard, cloze, drafted }: NoteDraft) => ({ flashcard, cloze, draftedCard: drafted });
+
+/** The note's card that is still as the AI drafted it. */
+export function draftedIn(draft: NoteDraft): Card | undefined {
+  const kind = untouchedDraft(cardsWithDraft(draft));
+  if (kind === 'flashcard') return { flashcard: draft.flashcard! };
+  return kind && { cloze: draft.cloze! };
+}
+
+/**
+ * The cards a form takes from its note as that is stored now, as the AI can draft one, or another be asked for, while
+ * it is open. A card the person changed in the form stays, and a first draft waits while they have one of their own.
+ */
+export function cardsNow(draft: NoteDraft, saved: NoteDraft, now: NoteDraft, writing: boolean): Pick<NoteDraft, CardKind | 'drafted'> | undefined {
+  if (writing || (!draftedIn(now) && !draftedIn(saved))) return undefined;
+  const changed = changedFields(draft, saved);
+  if (changed.some((field) => field === 'flashcard' || field === 'cloze') && !saved.flashcard && !saved.cloze) return undefined;
+  const taken = {
+    flashcard: changed.includes('flashcard') ? draft.flashcard : now.flashcard,
+    cloze: changed.includes('cloze') ? draft.cloze : now.cloze,
+    drafted: now.drafted,
+  };
+  return differs(cardsWithDraft({ ...draft, ...taken }), cardsWithDraft(draft)) ? taken : undefined;
 }
 
 export const emptyFlashcard: Flashcard = { front: '', back: '', hint: '' };
@@ -51,8 +74,6 @@ export const canSave = (draft: NoteDraft) => draft.content.trim() !== '';
 
 export const hasWriting = (draft: NoteDraft) =>
   draft.title.trim() !== '' || draft.content.trim() !== '' || !!draft.flashcard || !!draft.cloze;
-
-export type CardKind = 'flashcard' | 'cloze';
 
 /** A card's editor, open on one kind with what is written for each. */
 export type CardWriting = { kind: CardKind; flashcard: Flashcard; cloze: Cloze };

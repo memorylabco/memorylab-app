@@ -78,12 +78,14 @@ const groupsOf = (results: SearchResults | undefined) =>
 const hitsIn = (results: SearchResults) => results.notes.total + results.decks.total + results.pages.total;
 
 type SearchProps = {
+  /** Whether the person said no to AI, which leaves asking Study AI out. */
+  aiOff: boolean;
   /** Whether Study AI can answer, which needs a connection. */
   studyAiOnline: boolean;
   onAskStudyAi: (question: string) => void;
 };
 
-function SearchBody({ onClose, studyAiOnline, onAskStudyAi }: SearchProps & { onClose: () => void }) {
+function SearchBody({ onClose, aiOff, studyAiOnline, onAskStudyAi }: SearchProps & { onClose: () => void }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
@@ -94,7 +96,7 @@ function SearchBody({ onClose, studyAiOnline, onAskStudyAi }: SearchProps & { on
   let status: string | undefined;
   if (error) status = 'Couldn’t search this device. Try again.';
   else if (data && answered.trim() && hitsIn(data) === 0) status = `Nothing matches “${answered.trim()}”`;
-  const asks: ComboboxGroup<Row>[] = question ? [{ label: 'Ask', items: [{ kind: 'ask', question }] }] : [];
+  const asks: ComboboxGroup<Row>[] = question && !aiOff ? [{ label: 'Ask', items: [{ kind: 'ask', question }] }] : [];
 
   const open = (row: Row) => {
     if (row.kind === 'ask') {
