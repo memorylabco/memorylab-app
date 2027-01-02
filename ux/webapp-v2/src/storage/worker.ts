@@ -88,14 +88,17 @@ const turn = () =>
 let urgent = 0;
 let urgentCame = () => {};
 
+/** What work returns to wait until the page isn't being left, and then run again. */
+const later = Symbol();
+
 /**
  * Runs holder work one call at a time, so letting go of the file never lands inside a call. While the page is being
  * left, work waits to see whether it stays, unless it runs `evenLeaving`.
  */
-function run<T>(task: () => Promise<T>, { evenLeaving = false } = {}): Promise<T> {
+function run<T>(task: () => Promise<T | typeof later>, { evenLeaving = false } = {}): Promise<T> {
   const next = work.then(async () => {
     if (!evenLeaving) await turn();
-    return leaving && !evenLeaving ? undefined : { result: await task() };
+    return leaving && !evenLeaving ? later : task();
   });
   work = next.catch(() => undefined);
   if (evenLeaving) {
@@ -103,7 +106,7 @@ function run<T>(task: () => Promise<T>, { evenLeaving = false } = {}): Promise<T
     urgentCame();
     void work.then(() => urgent--);
   }
-  return next.then((done) => (done ? done.result : stays().then(() => run(task))));
+  return next.then((result) => (result === later ? stays().then(() => run(task)) : result));
 }
 
 /** Settles once the page isn't being left. */
@@ -374,9 +377,11 @@ function execute(database: WasmDriver, call: Call): unknown {
 }
 
 /** Answers a call as the holder, or returns nothing if this tab no longer holds the database. */
-async function answer(held: Hold, call: Call, options: { evenLeaving: boolean }): Promise<Reply | undefined> {
+async function answer(held: Hold, call: Call, options: { evenLeaving: boolean }): Promise<Reply | undefined | typeof later> {
   try {
     const database = await openFor(held, options);
+    // A write can have had the database opened though the page is being left.
+    if (leaving && !options.evenLeaving) return later;
     if (!database || held.lost) return undefined;
     const result = execute(database, call);
     if (removes(call, result)) {
@@ -422,7 +427,11 @@ function startSync(settings: SyncSettings) {
   sync = workerSync(
     {
       hold: () => hold,
-      open: (held) => run(() => openFor(held)),
+      open: (held) =>
+        run(async () => {
+          const database = await openFor(held);
+          return leaving ? later : database;
+        }),
       token: (refresh, signal) =>
         new Promise((resolve, reject) => {
           const id = crypto.randomUUID();
