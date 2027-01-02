@@ -509,11 +509,6 @@ function CardView({
               {deck && <Text style={[styles.deck, { color: colors.secondary }]}>{deck}</Text>}
             </View>
             <View style={styles.topActions}>
-              {revealed && exercise !== 'flashcard' && (
-                <Pressable accessibilityRole="button" onPress={() => setRevealed(false)} style={styles.topAction}>
-                  <Text {...barText} style={[styles.topActionText, { color: colors.secondary }]}>Hide</Text>
-                </Pressable>
-              )}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Edit ${exerciseNames[exercise]}`}
@@ -1079,10 +1074,6 @@ const styles = StyleSheet.create({
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  topActionText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 14,
   },
   menu: {
     borderWidth: 1,
