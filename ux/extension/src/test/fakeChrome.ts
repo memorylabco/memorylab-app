@@ -68,7 +68,9 @@ export function installChrome() {
     scripting: {
       executeScript: async ({ target, func }: Injection) => {
         if (target.tabId !== tab.id || fake.unreadable) throw new Error('Cannot access contents of the page');
-        return [{ frameId: target.frameIds?.[0] ?? 0, result: structuredClone(func()) }];
+        const result = structuredClone(func());
+        fake.afterRead?.();
+        return [{ frameId: target.frameIds?.[0] ?? 0, result }];
       },
     },
     tabs: {
@@ -91,6 +93,8 @@ export function installChrome() {
     openedPanels,
     stored,
     tab,
+    // What happens to the tab as soon as it has been read.
+    afterRead: undefined as (() => void) | undefined,
     // The window the panel is in.
     window: 1,
     // As Chrome's own pages and its PDF viewer are.

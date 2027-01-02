@@ -123,6 +123,21 @@ describe('what is sent', () => {
     expect(api.selections).toEqual([{ selection: 'Osmosis', before: '', after: '', pageTitle: 'paper.pdf' }]);
   });
 
+  it.each([
+    ['has gone to another page', () => Object.assign(browser.tab, { title: 'Another page', url: 'https://www.example.com/another' })],
+    ['has closed', () => Object.assign(browser.tab, { id: 99 })],
+  ])('sends the title and link of the page it was selected on when the tab %s since', async (_, leave) => {
+    browser.afterRead = leave;
+    selectWords();
+    rightClick();
+    render(<Home />);
+    await screen.findByRole('article', { name: 'Saved note' });
+
+    expect(api.selections).toEqual([
+      expect.objectContaining({ pageTitle: 'Opportunity cost explained', url: 'https://www.example.com/cost?page=2' }),
+    ]);
+  });
+
   it('asks for a shorter selection, and sends nothing, past 8,000 characters', async () => {
     selectWords('x'.repeat(8001));
     rightClick();
