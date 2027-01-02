@@ -5,10 +5,10 @@ import { contentApiUrl } from '../../auth/config';
 import type { FakeFirebase } from '../../test/fakeFirebase';
 import { relatedNotesReply, type Nearest } from '../../test/relatedNotesReply';
 
-type Kind = 'flashcard' | 'cloze' | null;
+type Kind = 'flashcard' | 'cloze' | 'pick' | null;
 
 type Capture = {
-  /** The card asked for, where null or missing asks for none. */
+  /** The card asked for, where `pick` leaves its kind, or having none, to the model, and null or missing asks for none. */
   kind?: Kind;
   title: string;
   content: string;
@@ -33,6 +33,8 @@ export type Model = {
   newTags?: (note: Note) => string[];
   flashcard?: (note: Note) => { front: string; back: string; hint: string } | null;
   cloze?: (note: Note) => { title: string; text: string; answers: string[] } | null;
+  /** The kind of card it picks, or none. */
+  pick?: (note: Note) => 'flashcard' | 'cloze' | null;
   /** The vector search behind `/notes/related`. */
   related?: Nearest;
 };
@@ -44,7 +46,7 @@ const isString = (value: unknown): value is string => typeof value === 'string';
 const isCapture = (capture: any): capture is Capture =>
   typeof capture === 'object' &&
   capture !== null &&
-  [undefined, null, 'flashcard', 'cloze'].includes(capture.kind) &&
+  [undefined, null, 'flashcard', 'cloze', 'pick'].includes(capture.kind) &&
   isString(capture.title) &&
   isString(capture.content) &&
   Array.isArray(capture.decks) &&
@@ -58,18 +60,23 @@ const isCapture = (capture: any): capture is Capture =>
  * The content API's `/ai/completion` with the capture-suggest preset, and its `/notes/related`, answering only a
  * request the real ones accept. `model` plays the model and the vector search. As the API does, a capture reply keeps a
  * deck id only if the request listed the deck, tags only if it sent them, and a card only of the kind asked for. It has at most two new tags, only if asked for and no tag
- * sent fits. `fail` answers capture requests with that status, and `failRelated` those to `/notes/related`.
+ * sent fits. `sent` has the requests for a deck and tags, and `drafts` those for a card. `fail` answers capture requests with that
+ * status, `failDrafts` only those for a card, and `failRelated` those to `/notes/related`.
  */
 export function fakeAi(firebase: FakeFirebase, model: Model) {
   type Held = { match: (capture: Capture | null) => boolean; until: Promise<void> };
   const holds = new Set<Held>();
   const fake = {
     sent: [] as SentCapture[],
+    drafts: [] as SentCapture[],
     related: [] as SentRelated[],
     mostAtOnce: 0,
     /** Whether the API is one from before new tags, which ignores a request for them. */
     beforeNewTags: false,
+    /** Whether the API is one from before it could pick a card's kind, which refuses a request to. */
+    beforePick: false,
     fail: undefined as number | undefined,
+    failDrafts: undefined as number | undefined,
     failRelated: undefined as number | undefined,
     /** Keeps the replies to capture requests `match` picks, or to every request, until released. */
     hold(match: (capture: Capture) => boolean = () => true) {
@@ -107,7 +114,7 @@ export function fakeAi(firebase: FakeFirebase, model: Model) {
     if (headers.get('Content-Type') !== 'application/json' || (!capture && !related)) {
       return json(400, { error: 'Capture is required' });
     }
-    if (capture) fake.sent.push({ ...capture, userId: account.id });
+    if (capture) (capture.kind ? fake.drafts : fake.sent).push({ ...capture, userId: account.id });
     else fake.related.push({ ...body, userId: account.id });
 
     inFlight += 1;
@@ -125,13 +132,16 @@ export function fakeAi(firebase: FakeFirebase, model: Model) {
     }
 
     if (!capture) return relatedNotesReply(body, model.related ?? (() => []), fake.failRelated);
-    if (fake.fail) return json(fake.fail, { error: 'The AI reply could not be used.' });
+    if (fake.beforePick && capture.kind === 'pick') return json(400, { error: 'Kind must be flashcard, cloze or null' });
+    const fail = fake.fail ?? (capture.kind ? fake.failDrafts : undefined);
+    if (fail) return json(fail, { error: 'The AI reply could not be used.' });
     const note = { title: capture.title, content: capture.content };
     const deckId = model.deck?.(note) ?? null;
     const tags = (model.tags?.(note) ?? []).filter((tag) => capture.tags.includes(tag));
+    const kind = capture.kind === 'pick' ? model.pick?.(note) : capture.kind;
     const reply = {
-      flashcard: capture.kind === 'flashcard' ? (model.flashcard?.(note) ?? null) : null,
-      cloze: capture.kind === 'cloze' ? (model.cloze?.(note) ?? null) : null,
+      flashcard: kind === 'flashcard' ? (model.flashcard?.(note) ?? null) : null,
+      cloze: kind === 'cloze' ? (model.cloze?.(note) ?? null) : null,
       deckId: capture.decks.some((deck) => deck.id === deckId) ? deckId : null,
       tags,
       ...(capture.suggestNewTags && !fake.beforeNewTags

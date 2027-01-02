@@ -1,6 +1,7 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 
 import type { ContentDocument } from './contentDocument';
+import { untouchedDraft } from './draftedCard';
 import { mergedNote } from './merges';
 
 const note = (id: string, fields: Record<string, unknown>): ContentDocument => ({
@@ -143,4 +144,34 @@ test('a link in a table that either note has to the other becomes its text too',
   );
 
   expect(merged.content).toBe('| See |\n| --- |\n| Spacing and [[other\\|Other]] |\n\nSpacing effect\n\n| See |\n| --- |\n| Repetition |');
+});
+
+describe('a card the AI drafted', () => {
+  const card = { front: 'What beats cramming?', back: 'Spreading reviews out.', hint: '' };
+  const own = { front: 'What is the spacing effect?', back: 'Spreading reviews out beats cramming.', hint: '' };
+  const drafted = { flashcard: card, draftedCard: { flashcard: card } };
+  const plain = { ...repeat, cloze: undefined };
+  const text = 'Reviews spread out over time.\n\nSpacing effect\n\nSpreading reviews out beats cramming.';
+
+  test('is left out of the kept note when that has a card, rather than added to its text', () => {
+    const merged = mergedNote(kept, { ...plain, ...drafted });
+
+    expect(merged.flashcard).toEqual(kept.flashcard);
+    expect(merged.content).toBe(text);
+  });
+
+  test('goes to a kept note with no card, where it is still a draft', () => {
+    const merged = mergedNote({ ...kept, flashcard: undefined }, { ...plain, ...drafted });
+
+    expect(merged.flashcard).toEqual(card);
+    expect(untouchedDraft(merged)).toBe('flashcard');
+  });
+
+  test('on the kept note gives way to the other note’s own card of that kind', () => {
+    const merged = mergedNote({ ...kept, ...drafted }, { ...plain, flashcard: own });
+
+    expect(merged.flashcard).toEqual(own);
+    expect(untouchedDraft(merged)).toBeUndefined();
+    expect(merged.content).toBe(text);
+  });
 });

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { schedulingSettings } from '@memorylab/core';
-import { deleteDocument, editNote, noteConnections, saveConnection, saveRating, syncContent, updateDocument, type Database } from '@memorylab/storage';
+import { deleteDocument, editNote, keepDraft, noteConnections, saveConnection, saveRating, syncContent, updateDocument, type Database } from '@memorylab/storage';
 import * as schema from '@memorylab/storage/schema';
 import { contentServer, serverRequest, type ContentServer } from '@memorylab/storage/test/contentServer';
 import { and, eq, sql } from 'drizzle-orm';
@@ -292,6 +292,26 @@ describe('Undo', () => {
     expect(await undo(batch!)).toEqual({ kept: 1 });
 
     expect(stored(created)).toMatchObject({ content: 'Bursts in N2, 11–16 Hz.', _deleted: false });
+  });
+
+  it('deletes a note it created that was only given a draft of a card, and keeps one whose draft was edited', async () => {
+    const threadId = await startThread();
+    const review = await propose(
+      threadId,
+      ['create_note', { title: 'Spindles', content: 'Bursts in N2.', deckId: null, deckTitle: null }],
+      ['create_note', { title: 'Slow waves', content: 'Deep sleep.', deckId: null, deckTitle: null }],
+    );
+    const batch = await apply(threadId, review);
+    const [drafted, edited] = [notesTitled('Spindles')[0]!.id, notesTitled('Slow waves')[0]!.id];
+    const flashcard = { front: 'When do spindles come?', back: 'In N2', hint: '' };
+    keepDraft(db, userId!, drafted, { title: 'Spindles', content: 'Bursts in N2.' }, { flashcard });
+    keepDraft(db, userId!, edited, { title: 'Slow waves', content: 'Deep sleep.' }, { flashcard });
+    updateDocument(db, userId!, edited, { flashcard: { ...flashcard, front: 'When do slow waves come?' } });
+
+    expect(await undo(batch!)).toEqual({ kept: 1 });
+
+    expect(stored(drafted)).toMatchObject({ _deleted: true });
+    expect(stored(edited)).toMatchObject({ _deleted: false });
   });
 
   it('deletes a note it created that was only saved again as it was, or archived and restored', async () => {
