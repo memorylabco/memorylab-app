@@ -141,6 +141,19 @@ describe('proposing ideas', () => {
   });
 });
 
+it('reads no page when the same person signs in again, until they ask', async () => {
+  await askForIdeas();
+  await screen.findByRole('group', { name: 'Ideas to save' });
+  await act(() => chrome.storage.local.remove(['session']));
+  await screen.findByRole('button', { name: 'Sign up' });
+
+  await act(() => chrome.storage.local.set({ session: api.signIn('ada@example.com') }));
+
+  await screen.findByRole('region', { name: 'Write a note' });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(api.pages).toHaveLength(1);
+});
+
 describe('saving ideas', () => {
   it('makes one note of each ticked idea, with the page’s link, its exercise and the deck', async () => {
     await askForIdeas();
