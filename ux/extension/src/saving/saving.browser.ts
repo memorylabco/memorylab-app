@@ -44,7 +44,7 @@ const test = base.extend<{ sent: Sent[] }>({
 const signIn = ({ worker }: Chrome) =>
   worker.evaluate(() =>
     chrome.storage.local.set({
-      session: { id: 's', email: 'ada@example.com', token: 't', refreshToken: 'r', expiresAt: Date.now() + 3_600_000 },
+      session: { id: 's', userId: 'u1', email: 'ada@example.com', token: 't', refreshToken: 'r', expiresAt: Date.now() + 3_600_000 },
     }),
   );
 

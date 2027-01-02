@@ -7,7 +7,7 @@ export type PendingSave = {
   createdAt: number;
   /** When it was last asked for, by the person's press or by Retry. */
   askedAt: number;
-  /** Who it is saved for. Without one, it is for whoever signs in next. */
+  /** The id of the account it is saved to. Without one, it goes to whoever signs in next. */
   account?: string;
   page: PageSelection;
   draft?: Draft;

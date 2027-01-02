@@ -1,4 +1,5 @@
-export type Session = { id: string; email: string | null; token: string; refreshToken: string; expiresAt: number };
+/** `id` is this sign-in's, and `userId` the account's. */
+export type Session = { id: string; userId: string; email: string | null; token: string; refreshToken: string; expiresAt: number };
 export type SignInRequest = { state: string; until: number; answered: boolean };
 export type Stored = { session?: Session; signInRequest?: SignInRequest };
 
