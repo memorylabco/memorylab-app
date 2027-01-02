@@ -242,6 +242,7 @@ test('Save saves the draft as a note, due tomorrow, and the draft shows it is sa
     title: 'Ubiquitous',
     content: '*Adjective.* Found everywhere at once.',
     topicId: 'd-words',
+    captureMethod: 'studyAi',
     tags: ['vocab'],
     flashcard: { front: 'What does "ubiquitous" mean?', back: 'Found everywhere', hint: '' },
   });

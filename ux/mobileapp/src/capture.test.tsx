@@ -126,6 +126,7 @@ test('a saved note keeps the title and the markdown typed in the editor, with re
     content: 'ser and estar',
     tags: [],
     topicId: null,
+    captureMethod: 'written',
     reviewData: JSON.parse(JSON.stringify(initializeReviewData())),
   });
   expect(screen).toHavePathname('/');

@@ -138,7 +138,7 @@ test('Save as note opens the note form with the answer, titled after the convers
 
   expect(await screen.findByText('Saved as a note')).toBeVisible();
   expect(formOpen()).toBe(false);
-  expect(notes()).toEqual([expect.objectContaining({ title: 'Why cristae fold', content: expect.stringContaining('More **folds** hold more chains, $x^2$. See Wikipedia.'), topicId: null })]);
+  expect(notes()).toEqual([expect.objectContaining({ title: 'Why cristae fold', content: expect.stringContaining('More **folds** hold more chains, $x^2$. See Wikipedia.'), topicId: null, captureMethod: 'studyAi' })]);
   expect(notes()[0]).not.toHaveProperty('flashcard.front');
   expect(screen.queryByRole('button', { name: 'Save as note' })).toBeNull();
 });
