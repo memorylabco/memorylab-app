@@ -211,7 +211,7 @@
 }
 
 .home .home-start:hover,
-.home .home-practise:hover {
+.home .home-list-action:hover {
   filter: brightness(0.95);
 }
 
@@ -697,40 +697,80 @@
   min-width: 0;
 }
 
-.home-section-top {
+.home-hard-top {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  align-items: center;
+  gap: var(--space-8);
 }
 
-.home-all-notes {
-  min-height: 32px;
-  display: flex;
-  align-items: center;
-  font-size: var(--text-14);
-  font-weight: var(--weight-semibold);
-  color: var(--color-link);
+/* On a second line, either would put the rows below those of Recently captured. */
+.home-hard-top > h2 {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .home-list {
+  flex-grow: 1;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--space-20);
   background: var(--color-card);
 }
 
-.home-recent-note {
+.home-list-row {
   box-sizing: border-box;
-  min-height: 60px;
+  min-height: 64px;
   display: flex;
   align-items: center;
   gap: var(--space-14);
-  padding: var(--space-12) var(--space-18);
+  padding: var(--space-10) var(--space-18);
+  border-bottom: 1px solid var(--color-divider);
   color: var(--color-ink);
 }
 
-.home-recent-note + .home-recent-note {
-  border-top: 1px solid var(--color-divider);
+/* A normal line height changes with the font, and some titles' letters come from another. */
+.home-list-title {
+  font-size: var(--text-14);
+  line-height: var(--leading-14);
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink);
+}
+
+.home-list .home-muted {
+  line-height: var(--leading-13);
+}
+
+.home-list-empty {
+  padding: var(--space-14) var(--space-18);
+}
+
+.home-list-end {
+  margin-top: auto;
+  padding: var(--space-16) var(--space-18) var(--space-18);
+}
+
+.home-list-action {
+  box-sizing: border-box;
+  height: 46px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-size: var(--text-14);
+  font-weight: var(--weight-bold);
+}
+
+.home-practise {
+  border-color: transparent;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 .home-recent-swatch {
@@ -741,46 +781,16 @@
   background: var(--color-strong-border);
 }
 
-.home-recent-title {
-  font-size: var(--text-14);
-  font-weight: var(--weight-semibold);
-  color: var(--color-ink);
-}
-
 .home-when {
   font-size: var(--text-12);
   color: var(--color-secondary);
   white-space: nowrap;
 }
 
-.home-hard-card {
-  flex-grow: 1;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  padding: var(--space-16) var(--space-20) var(--space-20);
-  border: 1px solid var(--color-border);
-  border-radius: var(--space-20);
-  background: var(--color-card);
-}
-
-.home-hard-list {
+.home-hard-rows {
   margin: 0;
   padding: 0;
   list-style: none;
-  display: flex;
-  flex-direction: column;
-}
-
-.home-hard-list li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-10);
-  padding: 9px 0;
-}
-
-.home-hard-list li + li {
-  border-top: 1px solid var(--color-divider);
 }
 
 .home-rating {
@@ -791,18 +801,4 @@
   font-size: var(--text-12);
   font-weight: var(--weight-bold);
   white-space: nowrap;
-}
-
-.home-practise {
-  margin-top: auto;
-  height: 46px;
-  border-radius: var(--radius-14);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-8);
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-  font-size: var(--text-14);
-  font-weight: var(--weight-bold);
 }

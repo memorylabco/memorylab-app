@@ -382,30 +382,31 @@ function YourNotes({ settled, count }: { settled: SettledCounts; count: number }
 function RecentlyCaptured({ recent }: { recent: HomeData['recent'] }) {
   return (
     <section aria-labelledby="home-recent" className="home-recent">
-      <div className="home-section-top">
-        <h2 id="home-recent">Recently captured</h2>
-        <Link to="/notes" className="home-all-notes">
-          All notes
-        </Link>
-      </div>
-      {recent.length > 0 ? (
-        <div className="home-list">
-          {recent.map((note) => (
-            <Link key={note.id} to={`/notes/${encodeURIComponent(note.id)}`} className="home-recent-note">
+      <h2 id="home-recent">Recently captured</h2>
+      <div className="home-list">
+        {recent.length > 0 ? (
+          recent.map((note) => (
+            <Link key={note.id} to={`/notes/${encodeURIComponent(note.id)}`} className="home-list-row home-recent-note">
               <span className="home-recent-swatch" style={swatch(note.color)} />
               <span className="home-deck-text">
-                <span className="home-recent-title home-ellipsis">{note.title}</span>
+                <span className="home-list-title home-ellipsis">{note.title}</span>
                 <span className="home-muted home-ellipsis">
                   {note.deck} · {note.kinds}
                 </span>
               </span>
               <span className="home-when">{note.when}</span>
             </Link>
-          ))}
+          ))
+        ) : (
+          <p className="home-list-empty home-muted">The notes you capture will show here.</p>
+        )}
+        <div className="home-list-end">
+          <Link to="/notes" className="home-list-action">
+            <span>All notes</span>
+            <ArrowIcon size={16} />
+          </Link>
         </div>
-      ) : (
-        <p className="home-muted">The notes you capture will show here.</p>
-      )}
+      </div>
     </section>
   );
 }
@@ -413,29 +414,33 @@ function RecentlyCaptured({ recent }: { recent: HomeData['recent'] }) {
 function FoundHard({ hard }: { hard: HomeData['hard'] }) {
   return (
     <section aria-labelledby="home-hard" className="home-hard">
-      <h2 id="home-hard">Notes you found hard</h2>
-      <div className="home-hard-card">
-        <span className="home-muted">Marked Hard or Forgot in your last {hardSessions} sessions</span>
+      <div className="home-hard-top">
+        <h2 id="home-hard">Notes you found hard</h2>
+        <span className="home-muted home-ellipsis">Last {hardSessions} sessions</span>
+      </div>
+      <div className="home-list">
         {hard.length > 0 ? (
           <>
-            <ul className="home-hard-list">
+            <ul className="home-hard-rows">
               {hard.map((note) => (
-                <li key={note.id}>
+                <li key={note.id} className="home-list-row">
                   <span className="home-deck-text">
-                    <span className="home-recent-title home-ellipsis">{note.title}</span>
+                    <span className="home-list-title home-ellipsis">{note.title}</span>
                     <span className="home-muted home-ellipsis">{note.deck}</span>
                   </span>
                   <span className="home-rating">{note.rating}</span>
                 </li>
               ))}
             </ul>
-            <Link to={practiseLink(hard.map((note) => note.id))} className="home-practise">
-              <span>{hard.length === 1 ? 'Practise this note' : `Practise these ${hard.length}`}</span>
-              <ArrowIcon size={16} />
-            </Link>
+            <div className="home-list-end">
+              <Link to={practiseLink(hard.map((note) => note.id))} className="home-list-action home-practise">
+                <span>{hard.length === 1 ? 'Practise this note' : `Practise these ${hard.length}`}</span>
+                <ArrowIcon size={16} />
+              </Link>
+            </div>
           </>
         ) : (
-          <p className="home-muted">Nothing lately. Notes you mark Hard or Forgot will show here.</p>
+          <p className="home-list-empty home-muted">Nothing lately. Notes you mark Hard or Forgot will show here.</p>
         )}
       </div>
     </section>
