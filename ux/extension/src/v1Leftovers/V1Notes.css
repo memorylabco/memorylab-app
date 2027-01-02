@@ -1,0 +1,15 @@
+.v1-notes {
+  align-items: flex-start;
+}
+
+.v1-notes h1 {
+  font-size: var(--text-22);
+  line-height: 30px;
+}
+
+.v1-notes-moving {
+  margin: 0;
+  color: var(--color-secondary);
+  font-size: var(--text-13);
+  line-height: var(--leading-13);
+}

@@ -12,8 +12,8 @@ type Send<Signal> = (
 
 const text = (value: unknown) => (typeof value === 'string' ? formulasForNote(value) : '');
 
-/** The one card a capture-suggest reply holds, as a note stores it, if it can be asked. */
-function cardIn(reply: { flashcard?: any; cloze?: any } | null): Card | null {
+/** The one card an AI reply holds, as a note stores it, if it can be asked. */
+export function cardInReply(reply: { flashcard?: any; cloze?: any } | null): Card | null {
   const { flashcard, cloze } = reply ?? {};
   const [front, back] = [text(flashcard?.front), text(flashcard?.back)];
   if (front.trim() && back.trim()) return { flashcard: { front, back, hint: text(flashcard.hint) } };
@@ -42,5 +42,5 @@ export async function draftCard<Signal>(
   });
   if (!response.ok) throw new Error(`capture-suggest failed with ${response.status}`);
   const { text: reply } = (await response.json()) as { text?: unknown };
-  return cardIn(JSON.parse(typeof reply === 'string' ? reply : 'null'));
+  return cardInReply(JSON.parse(typeof reply === 'string' ? reply : 'null'));
 }

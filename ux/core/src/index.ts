@@ -9,6 +9,7 @@ export {
   clozeOf,
   flashcardOf,
   storedCard,
+  suitsDraft,
   takesDraft,
   untouchedDraft,
   draftFields,
@@ -19,7 +20,7 @@ export {
   type Cloze,
   type Flashcard,
 } from './draftedCard';
-export { draftCard } from './draftCard';
+export { cardInReply, draftCard } from './draftCard';
 export * from './connections';
 export * from './connectionGraph';
 export { groupByDeck, type DeckGroup, type DeckLink, type Grouping } from './deckGroups';

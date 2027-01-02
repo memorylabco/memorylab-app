@@ -5,7 +5,8 @@
   "description": "Save what you read as notes you'll remember. Select text, pick a page's key ideas or write your own, then revise at the right time.",
   "author": "memorylab.co",
   "minimum_chrome_version": "116",
-  "permissions": ["sidePanel", "activeTab", "storage"],
+  "permissions": ["sidePanel", "activeTab", "storage", "contextMenus", "scripting"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
   "action": {
     "default_icon": {
       "16": "icon16.png",
@@ -16,8 +17,14 @@
     "default_title": "Memory Lab"
   },
   "background": {
-    "service_worker": "background.js",
+    "service_worker": "worker.js",
     "type": "module"
+  },
+  "commands": {
+    "save-selection": {
+      "suggested_key": { "default": "Alt+Shift+S" },
+      "description": "Save the selected text to Memory Lab"
+    }
   },
   "side_panel": {
     "default_path": "index.html"

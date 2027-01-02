@@ -1,0 +1,129 @@
+import { clozeOf, flashcardOf, untouchedDraft } from '@memorylab/core';
+import { Button } from 'webapp-v2/src/components/Button';
+import { ChangedElsewhere, changeNote, listDecks, redraft } from './contentApi';
+import type { Draft } from './draft';
+import { endSave, updateSave, type PendingSave } from './pending';
+import { Quote } from './Quote';
+import { SavedNote } from './SavedNote';
+import { SavedStatus } from './SavedStatus';
+import { problemWith, type useSaves } from './useSaves';
+import './saving.css';
+
+type Saving = ReturnType<typeof useSaves>;
+
+/** The selections being saved, and the note last saved. */
+export function Saves({ account, saves: { saving, saved, drafting, changed, close } }: { account: string; saves: Saving }) {
+  return (
+    <>
+      {saving.toReversed().map((save) => (
+        <section key={save.id} className="saved-note" aria-label="Saving">
+          <Quote text={save.page.selection} />
+          <p className="saved-hint" role="status">
+            Writing the note…
+          </p>
+        </section>
+      ))}
+      {saved && saving.length === 0 && <Saved key={saved.id} account={account} note={saved} drafting={drafting} onChanged={changed} onClose={close} />}
+    </>
+  );
+}
+
+/** The selections that couldn't be saved. */
+export const StoppedSaves = ({ stopped }: Pick<Saving, 'stopped'>) => stopped.toReversed().map((save) => <Stopped key={save.id} save={save} />);
+
+function aboutNote({ captureMethod, explanation }: Draft, exercise: 'drafting' | 'drafted' | 'own' | 'none') {
+  const written = captureMethod === 'written';
+  const note = written
+    ? ''
+    : explanation
+      ? 'Memory Lab wrote the note from your selection and the paragraph around it. '
+      : 'Memory Lab saved this as you selected it, without an explanation. ';
+  const exercises = {
+    drafting: 'Memory Lab is drafting an exercise for it.',
+    drafted: written ? 'You wrote the note; Memory Lab drafted the exercise. It is kept unless you change it.' : 'The exercise is kept unless you change it.',
+    own: 'Your card is kept exactly as you wrote it.',
+    none: 'With no exercise, you revise it by recalling the note.',
+  };
+  return note + exercises[exercise];
+}
+
+function Saved({
+  account,
+  note,
+  drafting,
+  onChanged,
+  onClose,
+}: {
+  account: string;
+  note: Draft;
+  drafting: boolean;
+  onChanged: (note: Draft, fields: Partial<Draft>) => void;
+  onClose: () => void;
+}) {
+  const host = note.page?.url && new URL(note.page.url).host;
+  const hasExercise = !!(flashcardOf(note) ?? clozeOf(note));
+  return (
+    <>
+      <SavedStatus title={note.deck ? `Saved to ${note.deck.title}` : 'Saved'} host={host}>
+        <a className="saved-open" href={`${import.meta.env.VITE_WEB_APP_URL}/notes/${note.id}`} target="_blank" rel="noreferrer">
+          Open
+        </a>
+      </SavedStatus>
+      <SavedNote
+        note={note}
+        decks={() => listDecks(account)}
+        rewrite={(kind, signal) => redraft(account, note, kind, signal)}
+        onChange={async (fields) => {
+          try {
+            onChanged(note, { ...fields, ...(await changeNote(account, note, fields)) });
+            return 'saved';
+          } catch (error) {
+            if (!(error instanceof ChangedElsewhere)) return 'failed';
+            if (!error.now) return 'deleted';
+            onChanged(note, error.now);
+            return 'changed';
+          }
+        }}
+      />
+      <p className="saved-hint">
+        {aboutNote(note, drafting ? 'drafting' : !hasExercise ? 'none' : untouchedDraft(note) ? 'drafted' : 'own')}
+      </p>
+      <button className="home-link saved-close" onClick={onClose}>
+        Write a note
+      </button>
+    </>
+  );
+}
+
+const problems = {
+  nothing: 'Memory Lab found no selected text here. Select some text, then right-click it and choose Save to Memory Lab.',
+  'too long': 'That’s too long for one note. Select up to 8,000 characters and save again.',
+};
+
+function Stopped({ save }: { save: PendingSave }) {
+  const problem = problemWith(save.page);
+  return (
+    <section className="saved-note" aria-label="Not saved">
+      {problem ? (
+        <p className="saved-explanation" role="alert">
+          {problems[problem]}
+        </p>
+      ) : (
+        <>
+          <p className="saved-failed" role="alert">
+            Memory Lab couldn’t save this. Check your connection, then try again.
+          </p>
+          <Quote text={save.page.selection} />
+        </>
+      )}
+      <div className="saved-actions">
+        {!problem && (
+          <Button variant="primary" onClick={() => void updateSave(save.id, { failed: false, askedAt: Date.now() })}>
+            Retry
+          </Button>
+        )}
+        <Button onClick={() => void endSave(save.id)}>Dismiss</Button>
+      </div>
+    </section>
+  );
+}

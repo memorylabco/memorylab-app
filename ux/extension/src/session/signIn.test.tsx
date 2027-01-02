@@ -31,7 +31,7 @@ async function startWorker() {
 
 const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
-const signUp = () => screen.findByRole('button', { name: 'Sign up' });
+const signUp = () => screen.findByRole('button', { name: 'Agree and sign up to start saving' });
 const revise = () => screen.findByRole('link', { name: 'Revise' });
 
 // Presses Sign up, and gives the page it opened.
@@ -52,7 +52,7 @@ async function signIn(email = 'ada@example.com') {
 }
 
 describe('signing in', () => {
-  it.each(['Sign up', 'I already have an account: sign in'])('opens the web app’s sign-in page from "%s"', async (name) => {
+  it.each(['Agree and sign up to start saving', 'I have an account: agree and sign in'])('opens the web app’s sign-in page from "%s"', async (name) => {
     render(<Home />);
 
     fireEvent.click(await screen.findByRole('button', { name }));
@@ -70,7 +70,7 @@ describe('signing in', () => {
     await signIn('ada@example.com');
 
     expect(screen.getByText('ada@example.com')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Sign up' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Agree and sign up to start saving' })).not.toBeInTheDocument();
     expect(await idToken()).toMatch(/^token-/);
   });
 
@@ -119,6 +119,42 @@ describe('signing in', () => {
     expect(await firstAnswer).toEqual({ signedIn: false });
     expect(await secondAnswer).toEqual({ signedIn: true });
     expect(await screen.findByText('grace@example.com')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['closes the tab it opened', 101, [101]],
+    ['leaves open a tab it didn’t open, as where someone reads their mail', 7, []],
+  ])('%s, once the page has said that the person is signed in', async (_what, tab, closed) => {
+    render(<Home />);
+    const { url, state } = await askToSignIn();
+    const from = { url, tab: { id: tab } };
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+
+    await browser.sendFrom(from, { type: 'SIGN_IN', state: 'another', token: 'web-0' });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(browser.closedTabs).toEqual([]);
+
+    await browser.sendFrom(from, { type: 'SIGN_IN', state, token: api.webTokenFor('ada@example.com') });
+    expect(browser.closedTabs).toEqual([]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(browser.closedTabs).toEqual(closed);
+  });
+
+  it.each(['while the answer is checked', 'after it'])('leaves the tab open when the person goes on to another page in it %s', async (when) => {
+    render(<Home />);
+    const { url, state } = await askToSignIn();
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const release = api.hold();
+    const replied = browser.sendFrom({ url, tab: { id: 101 } }, { type: 'SIGN_IN', state, token: api.webTokenFor('ada@example.com') });
+    await vi.waitFor(() => expect(api.requests).toHaveLength(1));
+
+    if (when === 'while the answer is checked') browser.leavePage(101);
+    release();
+    await replied;
+    if (when === 'after it') browser.leavePage(101);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(browser.closedTabs).toEqual([]);
   });
 
   it('tells the page it isn’t signed in when the content API can’t be reached', async () => {
