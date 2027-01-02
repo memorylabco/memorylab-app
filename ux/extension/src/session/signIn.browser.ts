@@ -89,6 +89,19 @@ test('someone signed in to the web app is signed in by pressing Sign up alone, a
   await isSignedIn(panel, 'ada@example.com');
 });
 
+test('the web app opened from the sign-in tab stays open', async ({ openChrome }) => {
+  const browser = await openChrome();
+  const tab = await pressSignUp(browser, await openPanel(browser));
+  await tab.getByRole('button', { name: 'Continue with Google' }).click();
+
+  await tab.getByRole('link', { name: 'Open Memory Lab on the web' }).click();
+  await tab.waitForURL((url) => url.pathname !== '/auth');
+  // Longer than the extension waits before it closes the tab.
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+
+  expect(tab.isClosed()).toBe(false);
+});
+
 test('only the sign-in page can reach the extension', async ({ openChrome }) => {
   const { context } = await openChrome();
   const page = await context.newPage();

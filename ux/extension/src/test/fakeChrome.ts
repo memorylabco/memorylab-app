@@ -19,6 +19,7 @@ export function installChrome() {
   const stored = new Map<string, unknown>();
   const storageChanged = event<[Changes, string]>();
   const messaged = event<[unknown, Sender, (reply: unknown) => void]>();
+  const tabUpdated = event<[number, { status?: string }]>();
   const openedTabs: string[] = [];
   const closedTabs: number[] = [];
   const inMemory: Record<string, unknown> = {};
@@ -41,6 +42,7 @@ export function installChrome() {
         return { id: 100 + openedTabs.length };
       },
       query: async () => [{ id: 1 }],
+      onUpdated: tabUpdated,
       remove: async (id: number) => void closedTabs.push(id),
     },
     runtime: { onMessageExternal: messaged },
@@ -64,6 +66,10 @@ export function installChrome() {
     openedTabs,
     closedTabs,
     stored,
+    // Chrome tells an extension that a tab loads another page, though not which.
+    leavePage: (tab: number) => {
+      for (const listener of tabUpdated.listeners) listener(tab, { status: 'loading' });
+    },
     stopWorker: () => messaged.listeners.clear(),
     // What a page gets back, or undefined where no listener answers it.
     sendFrom: (sender: Sender, message: unknown) =>

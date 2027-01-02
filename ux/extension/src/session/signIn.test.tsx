@@ -140,6 +140,23 @@ describe('signing in', () => {
     expect(browser.closedTabs).toEqual(closed);
   });
 
+  it.each(['while the answer is checked', 'after it'])('leaves the tab open when the person goes on to another page in it %s', async (when) => {
+    render(<Home />);
+    const { url, state } = await askToSignIn();
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const release = api.hold();
+    const replied = browser.sendFrom({ url, tab: { id: 101 } }, { type: 'SIGN_IN', state, token: api.webTokenFor('ada@example.com') });
+    await vi.waitFor(() => expect(api.requests).toHaveLength(1));
+
+    if (when === 'while the answer is checked') browser.leavePage(101);
+    release();
+    await replied;
+    if (when === 'after it') browser.leavePage(101);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(browser.closedTabs).toEqual([]);
+  });
+
   it('tells the page it isn’t signed in when the content API can’t be reached', async () => {
     render(<Home />);
     const { url, state } = await askToSignIn();
