@@ -7,6 +7,8 @@ import { openAppDatabase } from './storage/appDatabase';
 import { contentWritten } from './storage/useContent';
 import { editorPage, typeInEditor } from './test/editorPage';
 import { acceptIdToken, network, setOffline, user, type AgentReply } from './test/fakes';
+import { killApp } from './test/killApp';
+import { reachesThePhone } from './test/onThePhone';
 import { openReport, sendReport } from './test/report';
 import { act, configure, fireEvent, renderRouter, screen, waitFor, within } from './test/router';
 import { signedIn } from './test/signedIn';
@@ -193,6 +195,30 @@ test('a note made with only a title is given a card once its text is saved', asy
   await save();
 
   await waitFor(() => expect(note()?.flashcard).toEqual(flashcard));
+});
+
+test.each([
+  ['and still open', async () => {}],
+  [
+    'and opened again after the app closed',
+    async () => {
+      await reachesThePhone(db, capital.content);
+      await killApp(db);
+      await openNote();
+    },
+  ],
+])('a note made with only a title is never sent when the phone was offline as its text was written, %s', async (_how, between) => {
+  seedNote({ content: '' });
+  await openNote();
+  await act(async () => setOffline(true));
+  await typeInEditor(capital.content);
+  await act(async () => setOffline(false));
+  await between();
+  await save();
+  await waitFor(() => expect(note()?.content).toBe(capital.content));
+  await settle();
+
+  expect(asked()).toEqual([]);
 });
 
 test('a note that had text is asked about no card when it is edited', async () => {
