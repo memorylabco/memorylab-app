@@ -746,6 +746,24 @@ describe('the deck suggested for a draft', () => {
   });
 });
 
+it('stops the request when AI is turned off while it drafts, and can extract again once it is on', async () => {
+  const user = userEvent.setup();
+  const app = openPage();
+  const release = app.ai.hold();
+  await extractFromPage(user);
+  expect(await (await aside()).findByText('Extracting notes…')).toBeInTheDocument();
+
+  await act(() => app.storage.write('answerAi', app.userId, false));
+
+  const panel = await aside();
+  expect(await panel.findByText('AI is off, so it can’t extract notes.')).toBeInTheDocument();
+  expect(panel.queryByText(/You went offline/)).not.toBeInTheDocument();
+  release();
+  await user.click(panel.getByRole('button', { name: 'Turn on AI' }));
+  await waitFor(() => expect(panel.getByRole('button', { name: 'Extract from the whole page' })).toBeEnabled());
+  expect(panel.queryByText(/You went offline/)).not.toBeInTheDocument();
+});
+
 describe('offline', () => {
   it('is off, and says so', async () => {
     const user = userEvent.setup();

@@ -14,7 +14,7 @@ export function DraftedCardLine({
   note,
   kind,
   disabled,
-  online,
+  canRewrite,
   onEdit,
   onRemove,
   onRewrite,
@@ -22,7 +22,8 @@ export function DraftedCardLine({
   note: Record<string, unknown>;
   kind: CardKind;
   disabled: boolean;
-  online: boolean;
+  /** Whether the AI can be reached and the person allows it. */
+  canRewrite: boolean;
   onEdit: () => void;
   onRemove: () => void;
   /** Puts another draft, of the kind given, in this one's place, and resolves to whether it did. It isn't offered without this. */
@@ -75,12 +76,12 @@ export function DraftedCardLine({
               Edit
             </Button>
             {onRewrite && (
-              <Button variant="ghost" size="sm" disabled={busy || !online} onClick={() => void rewrite(kind)}>
+              <Button variant="ghost" size="sm" disabled={busy || !canRewrite} onClick={() => void rewrite(kind)}>
                 Rewrite
               </Button>
             )}
             {onRewrite && !otherTaken && (
-              <Button variant="ghost" size="sm" disabled={busy || !online} onClick={() => void rewrite(other)}>
+              <Button variant="ghost" size="sm" disabled={busy || !canRewrite} onClick={() => void rewrite(other)}>
                 Make it a {other}
               </Button>
             )}

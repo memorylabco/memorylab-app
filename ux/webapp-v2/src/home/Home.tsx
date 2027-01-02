@@ -2,6 +2,7 @@ import { settledStages, type SettledCounts } from '@memorylab/core';
 import type { CSSProperties, ReactNode, SVGProps } from 'react';
 import { Link } from 'react-router';
 
+import { useAi } from '../ai/useAi';
 import { useAuth } from '../auth/AuthProvider';
 import { CheckIcon } from '../components/icons';
 import { NewNoteLink } from '../notes/NewNoteLink';
@@ -294,6 +295,7 @@ function ThisWeek({ week }: { week: HomeData['week'] }) {
 }
 
 function UpNext({ home }: { home: HomeData }) {
+  const ai = useAi();
   return (
     <Section id="home-up-next" title="Up next" className="home-up-next">
       {home.upNext.length > 0 ? (
@@ -324,7 +326,7 @@ function UpNext({ home }: { home: HomeData }) {
             <span className="home-deck-title">
               {home.ungrouped === 1 ? '1 note isn’t in a deck yet' : `${home.ungrouped} notes aren’t in a deck yet`}
             </span>
-            <span className="home-muted">Study AI suggests a deck for each one.</span>
+            <span className="home-muted">{ai === 'off' ? 'Pick a deck for each one.' : 'Study AI suggests a deck for each one.'}</span>
           </span>
           <span className="home-ungrouped-action">
             Sort them

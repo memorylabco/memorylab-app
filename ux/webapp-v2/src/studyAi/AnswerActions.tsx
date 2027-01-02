@@ -7,16 +7,15 @@ import { formulasForNote } from '@memorylab/core/formulas';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
+import { aiFetch } from '../ai/useAi';
 import { useAuth } from '../auth/AuthProvider';
-import { authorisedFetch } from '../auth/authorisedFetch';
-import { contentApiUrl } from '../auth/config';
 import { Button } from '../components/Button';
 import { CardsIcon, ChevronDownIcon } from '../components/icons';
 import { Menu, MenuItem } from '../components/Menu';
 import { useToast } from '../components/Toast';
 import { draftMarkdown } from '../pages/extract/draftMarkdown';
 import { extractNotes } from '../pages/extract/extractNotes';
-import { useQuery } from '../storage/StorageProvider';
+import { useQuery, useStorage } from '../storage/StorageProvider';
 import { suggestForCapture } from '../suggestions/captureSuggest';
 import { useUnsavedText } from '../update/typedText';
 import { ReviewedChanges } from './ChangesCard';
@@ -229,6 +228,7 @@ const cardForNote = ({ front, back, hint }: NonNullable<NoteDraft['flashcard']>)
 /** Makes new notes from an answer, each checked first and saved as a batch Undo takes back. */
 function useMaking(ai: StudyAi, online: boolean, onAdded: () => void) {
   const { user } = useAuth();
+  const storage = useStorage();
   const userId = user?.id ?? '';
   const decks = useQuery('decks', userId).data ?? [];
   const archived = useQuery('archivedDecks', userId).data ?? [];
@@ -252,7 +252,7 @@ function useMaking(ai: StudyAi, online: boolean, onAdded: () => void) {
     const controller = (drafting.current = new AbortController());
     setMaking({ step: 'drafting', title, content, term });
     const sent = { kind: 'flashcard' as const, title, content, decks: decks.map((deck) => ({ id: deck.id, title: titleOf(deck) })), tags: [] };
-    suggestForCapture(authorisedFetch(contentApiUrl, user.idToken), sent, controller.signal).then(
+    suggestForCapture(aiFetch(storage, user), sent, controller.signal).then(
       ({ flashcard, deckId }) => {
         if (controller.signal.aborted) return;
         setMaking(flashcard ? { step: 'checking', draft: { title, content, deckId, flashcard: cardForNote(flashcard) }, term } : { step: 'failed', title, content, term });
@@ -349,18 +349,19 @@ function KeyTerms({
   onDraft: (term: { title: string; content: string }) => void;
 }) {
   const { user } = useAuth();
+  const storage = useStorage();
   const [terms, setTerms] = useState<{ title: string; content: string }[] | null>(null);
 
   useEffect(() => {
     setTerms(null);
     if (!online || !user) return;
     const controller = new AbortController();
-    extractNotes(authorisedFetch(contentApiUrl, user.idToken), text, controller.signal).then(
+    extractNotes(aiFetch(storage, user), text, controller.signal).then(
       (found) => !controller.signal.aborted && setTerms(found),
       () => !controller.signal.aborted && setTerms([]),
     );
     return () => controller.abort();
-  }, [text, online, user]);
+  }, [text, online, user, storage]);
 
   if (!online) return null;
   return (

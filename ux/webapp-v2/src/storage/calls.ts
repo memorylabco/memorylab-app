@@ -5,6 +5,7 @@ import {
   agentCheckpointWrites,
   aiMode,
   allNotes,
+  answerAi,
   archiveNote,
   archiveNotes,
   archivedDecks,
@@ -32,6 +33,7 @@ import {
   keepBothNotes,
   keepDraft,
   listedConnections,
+  mayUseAi,
   mergeNotes,
   mergeOffer,
   moveNotes,
@@ -124,6 +126,7 @@ export const reads = {
   getDocument,
   graphContent,
   listedConnections,
+  mayUseAi,
   mergeOffer,
   noteConnections,
   noteCounts,
@@ -166,6 +169,7 @@ export const reads = {
 /** The storage functions a screen can write with by name; each one but `unseenWrites` makes every tab read again. */
 export const writes = {
   acceptDeckSuggestion,
+  answerAi,
   applyStudyAiChanges,
   applyStudyAiTurn,
   archiveDeck,
