@@ -26,7 +26,7 @@ async function main() {
   });
   console.log(`Saved ${saved} documents. The account now holds:`);
   console.table(holds);
-  if (notOurs > 0) console.log(`${notOurs} notes, decks or pages were added by whoever used the account, and were left alone.`);
+  if (notOurs > 0) console.log(`${notOurs} notes, decks, topics or pages were added by whoever used the account, and were left alone.`);
 }
 
 main().catch((error: Error) => {

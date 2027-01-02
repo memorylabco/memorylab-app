@@ -88,7 +88,7 @@ export function fillLibrary(db: Database, userId: string, library: Library, now:
   // A pair connected before the server reads its notes keeps its connection, so these go first.
   for (const { from, to, created, ...fields } of library.connections) {
     const each = connection(userId, { fromNoteId: from, toNoteId: to, ...fields });
-    if (getDocument(db, userId, each.id)?.state !== 'applied') put(each.id, each.contentType, localTime(now, created, 20, 0), each);
+    put(each.id, each.contentType, localTime(now, created, 20, 0), each);
   }
   for (const { id, title } of library.topics) put(id, 'topic', localTime(now, 65, 8, 0), { title });
   for (const { id, title, topicId, color, created } of library.decks)

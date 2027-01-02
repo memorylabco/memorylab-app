@@ -1,11 +1,11 @@
 import { isStoreReviewer, reviewStreak } from '@memorylab/core';
 import Sqlite from 'better-sqlite3';
+import { and, eq, inArray } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { createHash } from 'node:crypto';
 
 import {
   allNotes,
-  archivedNotes,
   connections,
   decks,
   documentsToPush,
@@ -33,6 +33,8 @@ export type Settings = {
   library: Library;
 };
 
+const { content } = schema;
+
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
 const sha256 = async (text: string) => createHash('sha256').update(text).digest('hex');
@@ -53,7 +55,14 @@ async function signIn({ email, password, ...settings }: Settings, fetch: Fetch) 
   return { idToken: idToken as string, user: user as { id: string; email: string } };
 }
 
-const written = (db: Database, userId: string) => [...allNotes(db, userId), ...archivedNotes(db, userId), ...decks(db, userId), ...pages(db, userId)];
+/** The ids of everything a person writes or makes, archived or not. */
+const written = (db: Database, userId: string): string[] =>
+  db
+    .select({ id: content.id })
+    .from(content)
+    .where(and(eq(content.userId, userId), eq(content.deleted, false), inArray(content.contentType, ['note', 'deck', 'topic', 'page'])))
+    .all()
+    .map((row) => row.id);
 
 /** Fills a store reviewer's account as of now, or brings a filled one up to date, and says what it then holds. */
 export async function fillAccount(settings: Settings, fetch: Fetch = globalThis.fetch) {
@@ -73,9 +82,9 @@ export async function fillAccount(settings: Settings, fetch: Fetch = globalThis.
   const db = emptyDatabase();
   await syncContent(db, user.id, request);
 
-  const ours = new Set([...library.notes, ...library.decks, ...library.pages].map(({ id }) => id));
+  const ours = new Set([...library.notes, ...library.decks, ...library.topics, ...library.pages].map(({ id }) => id));
   const held = written(db, user.id);
-  if (held.length > 0 && !held.some(({ id }) => ours.has(id))) throw new Error(`${user.email} holds notes this tool didn't make`);
+  if (held.length > 0 && !held.some((id) => ours.has(id))) throw new Error(`${user.email} holds notes this tool didn't make`);
 
   fillLibrary(db, user.id, library, new Date());
   const saved = documentsToPush(db, user.id).length;
@@ -95,6 +104,6 @@ export async function fillAccount(settings: Settings, fetch: Fetch = globalThis.
     due: notesDueToday(phone, user.id).length,
     reviews: reviews(phone, user.id).length,
     streak: reviewStreak(reviewDates(phone, user.id), new Date()),
-    notOurs: written(phone, user.id).filter(({ id }) => !ours.has(id)).length,
+    notOurs: written(phone, user.id).filter((id) => !ours.has(id)).length,
   };
 }
