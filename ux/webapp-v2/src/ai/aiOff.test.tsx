@@ -1,4 +1,4 @@
-import { createDocument, settings } from '@memorylab/storage';
+import { allNotes, createDocument, deleteDocument, settings } from '@memorylab/storage';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -80,6 +80,30 @@ describe('Web v2 for someone who said no to AI on the phone', () => {
     await turnOn(user, panel);
 
     await waitFor(() => expect(within(panel).getByRole('textbox', { name: 'Ask Study AI' })).toBeEnabled());
+  });
+
+  it('has Study AI list the earlier conversations, which can still be read', async () => {
+    const user = setup();
+    const { app } = seed();
+    createDocument(app.db, { id: 't1', userId: app.userId, contentType: 'thread', name: 'The Krebs cycle' });
+    app.open('/');
+    await user.click(await screen.findByRole('button', { name: 'Open Study AI' }));
+    await studyAiLoaded();
+
+    const panel = screen.getByRole('complementary', { name: 'Study AI' });
+    expect(await within(panel).findByRole('button', { name: /^The Krebs cycle/ })).toBeInTheDocument();
+  });
+
+  it('promises no AI for ungrouped notes on Home, nor on an empty Connections', async () => {
+    const { app } = seed();
+    const { router } = app.open('/');
+    expect(await screen.findByText('1 note isn’t in a deck yet')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Pick a deck for each one.')).toBeInTheDocument());
+
+    for (const note of allNotes(app.db, app.userId)) deleteDocument(app.db, app.userId, note.id);
+    await act(() => router.navigate('/connections'));
+
+    expect(await screen.findByText('Your notes and the links between them show here.')).toBeInTheDocument();
   });
 
   it('offers no quiz on a note or a deck', async () => {
