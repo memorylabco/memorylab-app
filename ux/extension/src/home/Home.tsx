@@ -18,9 +18,11 @@ export function Home() {
   const account = useAccount();
   const saves = useSaves(account?.id);
   const showsSave = saves.saving.length > 0 || saves.saved !== undefined;
-  // The account they are found for, so the next person doesn't see them.
+  // The account they are found for.
   const [ideasFor, setIdeasFor] = useState<string | null>(null);
-  const findingIdeas = !!account && ideasFor === account.id;
+  // Left open, they would read another page as the same person signs in again.
+  if (ideasFor !== null && ideasFor !== account?.id) setIdeasFor(null);
+  const findingIdeas = ideasFor !== null;
   return (
     <>
       <header className="home-header">
