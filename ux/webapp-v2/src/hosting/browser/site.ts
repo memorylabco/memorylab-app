@@ -419,9 +419,9 @@ export const test = base.extend<
           [environment.webHost]: async (request) => {
             const { pathname } = request.url;
             paths.push(pathname);
-            const forPage = !/^\/(assets\/|sw\.js$|index\.html$)/.test(pathname);
-            if (forPage) await new Promise((resolve) => setTimeout(resolve, pageAnswerMs));
-            if (pages !== 'served' && forPage) {
+            // A page fetched through the service worker isn't marked as a document, but still asks for HTML.
+            if (request.headers.accept?.includes('text/html')) await new Promise((resolve) => setTimeout(resolve, pageAnswerMs));
+            if (pages !== 'served' && !/^\/(assets\/|sw\.js$|index\.html$)/.test(pathname)) {
               if (pages === 'never') await new Promise(() => {});
               if (pages === 'cut short') return { status: 200, headers: { 'Content-Type': 'text/html', 'X-Content-Type-Options': 'nosniff' }, body: readFileSync(join(dist, 'index.html')).subarray(0, 2000), unfinished: true };
               return { status: 503, headers: { 'Content-Type': 'text/html' }, body: 'Unavailable' };

@@ -28,6 +28,7 @@ const file = '/storage.db';
 const idleMs = 1000;
 // Most pages are gone well within this, and one that stays, as for a download, needs its reads again.
 const leavingMs = 3000;
+const turnEveryMs = 5;
 
 let name = '';
 let lockName = '';
@@ -76,7 +77,11 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
 
 const turns = new MessageChannel();
 const turnsWaiting: (() => void)[] = [];
-turns.port1.onmessage = () => turnsWaiting.shift()?.();
+let turnedAt = -Infinity;
+turns.port1.onmessage = () => {
+  turnedAt = performance.now();
+  turnsWaiting.shift()?.();
+};
 /** Settles once the worker has taken in what its page had sent it by now, which work run back to back would keep waiting. */
 const turn = () =>
   new Promise<void>((resolve) => {
@@ -97,7 +102,8 @@ const later = Symbol();
  */
 function run<T>(task: () => Promise<T | typeof later>, { evenLeaving = false } = {}): Promise<T> {
   const next = work.then(async () => {
-    if (!evenLeaving) await turn();
+    // Quick reads run together, as the page draws once for answers that come together.
+    if (!evenLeaving && performance.now() - turnedAt > turnEveryMs) await turn();
     return leaving && !evenLeaving ? later : task();
   });
   work = next.catch(() => undefined);
@@ -209,8 +215,10 @@ function take() {
   void enter(hold);
 }
 
+// Every page makes these as it opens, so the next page makes again one lost with this page.
+const madeByEveryPage = new Set(['signInAccount', 'finishFirstSync']);
 /** Whether a call changes something, which would be lost if its page went before it ran. */
-const outlivesPage = (call: Call) => !Object.hasOwn(reads, call.name);
+const outlivesPage = (call: Call) => !Object.hasOwn(reads, call.name) && !madeByEveryPage.has(call.name);
 
 async function enter(held: Hold) {
   const options = { evenLeaving: [...pending.values()].some(outlivesPage) };
