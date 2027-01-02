@@ -92,7 +92,7 @@ async function openProfile() {
 
 // The phone's first sync of an account whose settings the web saved, where onboarding was completed.
 function firstSyncOf(...docs: (Record<string, unknown> & { id: string })[]) {
-  for (const doc of docs) server.save({ ...doc, contentType: 'settings', onboardingCompleted: true });
+  for (const doc of docs) server.save({ ...doc, contentType: 'settings', onboardingCompleted: true, useAi: true });
   db.delete(content)
     .where(and(eq(content.userId, user.id), eq(content.contentType, 'settings')))
     .run();
@@ -300,6 +300,7 @@ test('a change on the phone updates the web’s settings document and keeps ever
     contentType: 'settings',
     ...webSettings,
     onboardingCompleted: true,
+    useAi: true,
     revisionNotesCount: 25,
     hardIntervalMultiplier: 0.8,
     createdAt: 1000,
@@ -324,6 +325,7 @@ test('a choice saves in the account’s settings document, which the web reads, 
     userId: user.id,
     contentType: 'settings',
     onboardingCompleted: true,
+    useAi: true,
     revisionNotesCount: 15,
     createdAt: expect.any(Number),
     updatedAt: pickedAt,

@@ -56,7 +56,8 @@ try {
     // As Firebase sends it, wrapped in a link of the domain's that opens apps.
     const link = `${emailLinkUrl}?mode=signIn&oobCode=${linkCode}`;
     phone.openLink(`${new URL(emailLinkUrl).origin}/__/auth/links?link=${encodeURIComponent(link)}`);
-    await phone.tap('Skip setup', 120);
+    await phone.tap('Use AI', 120);
+    await phone.tap('Skip setup');
     // The daily reminder is offered once on each phone.
     if ((await phone.tapFirst(['New note', 'Not now'])) === 'Not now') await phone.tap('New note');
     await phone.see('Message');

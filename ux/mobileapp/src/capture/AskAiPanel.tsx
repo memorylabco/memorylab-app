@@ -5,7 +5,8 @@ import type { Placement } from '@memorylab/core/rewrite';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { useAuth } from '@/auth/AuthProvider';
+import { AiOff } from '@/ai/AiOff';
+import { useAiConnectivity, useAiFetch } from '@/ai/useAi';
 import { readingColumn } from '@/components/column';
 import { CloseIcon } from '@/components/icons';
 import { barText } from '@/components/largeText';
@@ -17,13 +18,12 @@ import type { AskedAbout, RewriteEditorState } from '@/editor/noteBridges';
 import { Report } from '@/report/Report';
 import { fonts, useColors } from '@/theme';
 import { PillButton } from './parts';
-import { useConnectivity } from './useConnectivity';
 
 type Editor = RefObject<NoteEditorHandle | null>;
 
 /** Text selected in an editor that the AI is asked to rewrite, and the rewrite last put in the note. */
 export function useAskAi(editor: Editor) {
-  const connectivity = useConnectivity();
+  const connectivity = useAiConnectivity();
   const [state, setState] = useState<RewriteEditorState>({ askable: false, rewriteUndoable: false });
   const [asked, setAsked] = useState<({ key: number } & AskedAbout) | null>(null);
   const [used, setUsed] = useState<Placement | null>(null);
@@ -31,7 +31,9 @@ export function useAskAi(editor: Editor) {
   return {
     online,
     offline: connectivity === 'offline',
-    ready: online && state.askable,
+    off: connectivity === 'off',
+    // With AI off, asking says so.
+    ready: (online || connectivity === 'off') && state.askable,
     asked,
     /** How the rewrite that can still be taken back went in. */
     undoable: state.rewriteUndoable && !asked ? used : null,
@@ -66,7 +68,7 @@ const shapeOf = (request: Request | null) => (request?.label === MAKE_A_LIST ? '
 /** Asks the AI to rewrite the selected text, and shows the rewrite before it is used. */
 export function AskAiPanel({ ask, editor, note, beforeReport }: { ask: AskAi; editor: Editor; note: NoteText; beforeReport(): void }) {
   const colors = useColors();
-  const auth = useAuth();
+  const aiFetch = useAiFetch();
   const { online } = ask;
   const { text: selected, around } = ask.asked!;
   const [typed, setTyped] = useState('');
@@ -82,7 +84,7 @@ export function AskAiPanel({ ask, editor, note, beforeReport }: { ask: AskAi; ed
   );
   useAndroidBack(ask.close);
 
-  // Going offline ends the request without an error.
+  // Going offline, or AI turned off, ends the request without an error.
   useEffect(() => {
     if (online || !inFlight.current) return;
     inFlight.current.abort();
@@ -101,7 +103,7 @@ export function AskAiPanel({ ask, editor, note, beforeReport }: { ask: AskAi; ed
     const context = [note.title.trim(), note.content].filter(Boolean).join('\n\n');
     let answered: Reply = { status: 'failed' };
     try {
-      const text = await askWritingAssistant(aiClient(auth.authorizedFetch), { context, selected, request: next.text, around }, controller.signal);
+      const text = await askWritingAssistant(aiClient(aiFetch), { context, selected, request: next.text, around }, controller.signal);
       if (text) answered = { status: 'answered', text, leavesOut: await editor.current!.rewriteLeavesOut(text, shapeOf(next)), changed: false };
     } catch {
       // It says it failed, unless it was given up.
@@ -176,6 +178,7 @@ export function AskAiPanel({ ask, editor, note, beforeReport }: { ask: AskAi; ed
             The AI couldn’t answer that. Try again.
           </Text>
         )}
+        {ask.off && <AiOff>AI is off, so it can’t rewrite this.</AiOff>}
         {ask.offline && (
           <Text style={[styles.note, { color: colors.ink }]}>You’re offline, so AI is paused. It comes back when you reconnect.</Text>
         )}

@@ -1,15 +1,17 @@
 import { changedSubstantially, MIN_WORDS, noteWords, type NoteText } from '@memorylab/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { useAiAllowed } from '@/ai/useAi';
 import { useConnectivity } from './useConnectivity';
 
 export const PAUSE_MS = 2000;
 
 /**
- * Whether capture may send the note to the AI: online, and never offline since capture opened.
+ * Whether capture may send the note to the AI: with AI on, online, and never offline since capture opened.
  * Once a note has been offline, it is never sent, nor when capture opens again with it: `writtenOffline` says it was.
  */
 export function useAiGate(enabled: boolean, writtenOffline = false) {
+  const ai = useAiAllowed();
   const connectivity = useConnectivity();
   const [wasOffline, setWasOffline] = useState(writtenOffline);
 
@@ -18,9 +20,10 @@ export function useAiGate(enabled: boolean, writtenOffline = false) {
   }, [enabled, connectivity]);
 
   return {
+    off: !ai,
     offline: enabled && connectivity === 'offline',
     wasOffline,
-    allowed: enabled && !wasOffline && connectivity === 'online',
+    allowed: enabled && ai && !wasOffline && connectivity === 'online',
   };
 }
 

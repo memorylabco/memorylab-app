@@ -1,5 +1,6 @@
 export * from './asrs';
 export { aiModeOf, type AiMode } from './aiMode';
+export { mayUseAi } from './aiUse';
 export { fileNewNote, nothingSettled, type Filing, type NewNoteFiling, type SettledFiling, type SuggestedFiling } from './newNoteFiling';
 export { CARD_WORDS, changedSubstantially, MIN_WORDS, noteWords, type NoteText } from './noteWords';
 export * from './fsrs';

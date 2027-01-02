@@ -3,8 +3,8 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { useAiConnectivity } from '@/ai/useAi';
 import { PillButton } from '@/capture/parts';
-import { useConnectivity } from '@/capture/useConnectivity';
 import { Text } from '@/components/Text';
 import { Report } from '@/report/Report';
 import { fonts, useColors } from '@/theme';
@@ -16,7 +16,7 @@ import { reportedResult } from './reported';
 export function QuizResult({ record, beforeReport }: { record: QuizRecord; beforeReport(): void }) {
   const colors = useColors();
   const router = useRouter();
-  const offline = useConnectivity() === 'offline';
+  const ai = useAiConnectivity();
   const [open, setOpen] = useState(false);
   return (
     <View style={[styles.result, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -48,7 +48,7 @@ export function QuizResult({ record, beforeReport }: { record: QuizRecord; befor
       )}
       <View style={styles.actions}>
         <PillButton label={open ? 'Hide answers' : 'Review answers'} variant="outline" onPress={() => setOpen(!open)} />
-        <PillButton label="Quiz again" variant="outline" disabled={offline} onPress={() => router.push(quizOn(record.scope))} />
+        <PillButton label="Quiz again" variant="outline" disabled={ai === 'offline' || ai === 'off'} onPress={() => router.push(quizOn(record.scope))} />
       </View>
     </View>
   );

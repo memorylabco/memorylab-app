@@ -131,6 +131,14 @@ const icons = {
       <Path d="M8 3h10a2 2 0 0 1 2 2v12" />
     </>
   ),
+  note: (
+    <>
+      <Rect x="5" y="3" width="14" height="18" rx="2" />
+      <Path d="M9 8h6M9 12h6M9 16h3" />
+    </>
+  ),
+  cloud: <Path d="M7 19a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.3A3.9 3.9 0 0 1 17.5 19z" />,
+  help: <Path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z" />,
 };
 
 export function Features({ items }: { items: readonly Feature[] }) {

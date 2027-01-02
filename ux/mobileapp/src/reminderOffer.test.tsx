@@ -2,7 +2,7 @@ import { act, fireEvent, renderRouter, screen, waitFor } from './test/router';
 import { Platform } from 'react-native';
 
 import { deckSwatches } from '@memorylab/core';
-import { createDocument, decks, onboardingCompleted, storePull, type Database } from '@memorylab/storage';
+import { answerAi, createDocument, decks, onboardingCompleted, storePull, type Database } from '@memorylab/storage';
 import { content, syncCheckpoints } from '@memorylab/storage/schema';
 import { saveSession } from './auth/session';
 import { saveReminder } from './reminders/dailyReminder';
@@ -153,7 +153,7 @@ test('on a phone that hasn’t offered it, an account with notes sees the remind
 test('on a phone that hasn’t offered it, an account that completed onboarding elsewhere sees the reminder on its own after its first sync', async () => {
   await newPhone({ onboarded: false });
   forgetFirstSync(db, user.id);
-  server.save({ id: settingsId, contentType: 'settings', onboardingCompleted: true });
+  server.save({ id: settingsId, contentType: 'settings', onboardingCompleted: true, useAi: true });
 
   await renderRouter('./src/app');
 
@@ -434,6 +434,7 @@ test('a phone that offered the reminder to one account doesn’t offer it to ano
 
   const other = 'uid-2';
   finishFirstSync(db, other);
+  answerAi(db, other, true);
   onboarded(db, other);
   acceptIdToken('other-id-token');
   await saveSession({

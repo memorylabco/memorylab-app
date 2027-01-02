@@ -10,6 +10,7 @@ import { getDocument, type NoteFields } from '@memorylab/storage';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useReducer, useRef, useState } from 'react';
 
+import { useAiFetch } from '@/ai/useAi';
 import { useAuth } from '@/auth/AuthProvider';
 import { noteFields } from '@/capture/draft';
 import { covered } from '@/quiz/covered';
@@ -111,8 +112,9 @@ export function useStudyAi({
   writeAgain: (message: string) => boolean;
 }) {
   const auth = useAuth();
+  const aiFetch = useAiFetch();
   const userId = auth.user?.id ?? null;
-  const send = useRef(auth.authorizedFetch);
+  const send = useRef(aiFetch);
   const [session, setSession] = useState<StudyAiSession | null>(null);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [history, setHistory] = useState<Message[]>([]);
@@ -142,7 +144,7 @@ export function useStudyAi({
   const runEnded = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
-    send.current = auth.authorizedFetch;
+    send.current = aiFetch;
   });
 
   useEffect(() => {

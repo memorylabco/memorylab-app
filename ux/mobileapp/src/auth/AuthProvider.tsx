@@ -15,7 +15,8 @@ type Auth = {
   signInWithApple(): Promise<void>;
   sendEmailLink(email: string): Promise<void>;
   completeEmailLink(oobCode: string, email?: string): Promise<'signedIn' | 'needsEmail'>;
-  authorizedFetch(path: string, init?: RequestInit): Promise<Response>;
+  /** `maySend` is asked before each send, as a request can wait for the sign-in to refresh. */
+  authorizedFetch(path: string, init?: RequestInit, maySend?: () => boolean): Promise<Response>;
   // With a userId, signs out only if that user is still the one signed in.
   signOut(userId?: string): Promise<void>;
 };
@@ -146,8 +147,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await pendingEmail.clear();
         return 'signedIn';
       },
-      async authorizedFetch(path, init = {}) {
+      async authorizedFetch(path, init = {}, maySend = () => true) {
         const send = (active: api.Session) => {
+          if (!maySend()) throw new Error('This request may no longer be sent');
           const headers = new Headers(init.headers);
           headers.set('X-USER-AUTH', active.idToken);
           return fetch(`${authConfig.contentApiUrl}${path}`, { ...init, headers });

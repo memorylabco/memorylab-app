@@ -5,7 +5,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { useIsFocused, useRouter } from 'expo-router';
 
-import { useAuth } from '@/auth/AuthProvider';
+import { useAiFetch } from '@/ai/useAi';
 import { readingColumn } from '@/components/column';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { CloseIcon, TrashIcon } from '@/components/icons';
@@ -149,7 +149,7 @@ export function NoteForm({
 }: Props) {
   const colors = useColors();
   const large = useLargeText();
-  const auth = useAuth();
+  const aiFetch = useAiFetch();
   const write = useWrite();
   const router = useRouter();
   const userId = useUserId();
@@ -173,7 +173,7 @@ export function NoteForm({
   const gate = useAiGate(suggestions, left?.wasOffline);
   const links = useLinkSuggestions(suggestions && gate.allowed, draft.title, draft.content);
   const linked = linkedNotes(draft.content);
-  const unlinked = links.filter((note) => !linked.some((link) => link.id === note.id));
+  const unlinked = (gate.off ? [] : links).filter((note) => !linked.some((link) => link.id === note.id));
   const [pickingDeck, setPickingDeck] = useState(false);
   const [deckChosen, setDeckChosen] = useState(left?.deckChosen ?? false);
   const [settled, setSettled] = useState(left?.settled ?? nothingSettled);
@@ -303,14 +303,14 @@ export function NoteForm({
   };
 
   const suggest = (note: NoteText, signal: AbortSignal) =>
-    suggestForCapture(auth.authorizedFetch, { noteId, ...note, decks, tags: knownTags, suggestNewTags: true }, signal);
+    suggestForCapture(aiFetch, { noteId, ...note, decks, tags: knownTags, suggestNewTags: true }, signal);
   const { answer: suggested, current, leave } = useAskOnPause(suggestions && gate.allowed, draft.title, draft.content, suggest);
   const fileSaved = async (id: string, { note, reply }: Left<CaptureSuggestion>) => {
     const suggestion = await (reply ?? suggest(note, new AbortController().signal));
     const filed = write((db, userId) => fileLeftNote(db, userId, id, note, suggestion, { deckChosen, settled }));
     onFiled?.(filed);
   };
-  const filing = suggested
+  const filing = suggested && !gate.off
     ? fileNewNote({
         mode,
         suggested: {

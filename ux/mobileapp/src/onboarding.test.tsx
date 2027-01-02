@@ -81,7 +81,7 @@ test('an account that hasn’t completed onboarding sees it in place of Home onc
 
 test('an account that completed onboarding on another device opens Home once its first sync has finished', async () => {
   forgetFirstSync(db, user.id);
-  server.save({ id: settingsId, contentType: 'settings', onboardingCompleted: true });
+  server.save({ id: settingsId, contentType: 'settings', onboardingCompleted: true, useAi: true });
 
   await renderRouter('./src/app');
 
@@ -90,10 +90,12 @@ test('an account that completed onboarding on another device opens Home once its
 });
 
 test('a first sync that pulls the completed flag, then a later copy of the settings without it, shows onboarding', async () => {
+  // The phone’s own settings document would be read before the one the first page brings.
+  db.delete(content).run();
   forgetFirstSync(db, user.id);
   server.pageSize = 1;
   server.save({ id: 'settings-v1', contentType: 'settings', onboardingCompleted: true });
-  server.save({ id: settingsId, contentType: 'settings', aiMode: 'copilot' });
+  server.save({ id: settingsId, contentType: 'settings', aiMode: 'copilot', useAi: true });
   const releaseFirst = hold('/sync/pull');
   await renderRouter('./src/app');
   const releaseSecond = hold('/sync/pull');
@@ -111,7 +113,7 @@ test('a sync that drops the completed flag leaves the app open, and onboarding s
   await renderRouter('./src/app');
   expect(await home()).toBeVisible();
 
-  server.save({ id: settingsId, contentType: 'settings', aiMode: 'copilot', updatedAt: Date.now() + 1000 });
+  server.save({ id: settingsId, contentType: 'settings', aiMode: 'copilot', useAi: true, updatedAt: Date.now() + 1000 });
   // A reconnect makes the phone sync.
   await act(async () => setOffline(false));
   await waitFor(() => expect(onboardingCompleted(db, user.id)).toBe(false));

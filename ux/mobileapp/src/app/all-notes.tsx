@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AiOff } from '@/ai/AiOff';
 import { PillButton } from '@/capture/parts';
 import { placeOf } from '@/components/cardRow';
 import { Chip } from '@/components/Chip';
@@ -270,9 +271,11 @@ export default function AllNotesScreen() {
             )}
             {filter === 'ungrouped' && (
               <View style={[styles.hint, { backgroundColor: colors.accentTint }]}>
-                <Text style={[styles.hintText, { color: colors.onAccentTint }]}>
-                  {ungroupedHint(suggestions)}
-                </Text>
+                {suggestions.off ? (
+                  <AiOff>AI is off, so it suggests no decks. You can still move notes to a deck yourself.</AiOff>
+                ) : (
+                  <Text style={[styles.hintText, { color: colors.onAccentTint }]}>{ungroupedHint(suggestions)}</Text>
+                )}
               </View>
             )}
           </View>
