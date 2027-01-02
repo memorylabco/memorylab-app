@@ -84,6 +84,10 @@ const turn = () =>
     turns.port2.postMessage(null);
   });
 
+// Work waiting its turn that runs even as the page is left.
+let urgent = 0;
+let urgentCame = () => {};
+
 /**
  * Runs holder work one call at a time, so letting go of the file never lands inside a call. While the page is being
  * left, work waits to see whether it stays, unless it runs `evenLeaving`.
@@ -94,6 +98,11 @@ function run<T>(task: () => Promise<T>, { evenLeaving = false } = {}): Promise<T
     return leaving && !evenLeaving ? undefined : { result: await task() };
   });
   work = next.catch(() => undefined);
+  if (evenLeaving) {
+    urgent++;
+    urgentCame();
+    void work.then(() => urgent--);
+  }
   return next.then((done) => (done ? done.result : stays().then(() => run(task))));
 }
 
@@ -101,6 +110,12 @@ function run<T>(task: () => Promise<T>, { evenLeaving = false } = {}): Promise<T
 async function stays() {
   await turn();
   while (leaving) await leaving;
+}
+
+/** Settles once the page isn't being left, or a write waits for the database to open. */
+async function mayOpen() {
+  await turn();
+  while (leaving && urgent === 0) await Promise.race([leaving, new Promise<void>((came) => (urgentCame = came))]);
 }
 
 function leave() {
@@ -191,8 +206,12 @@ function take() {
   void enter(hold);
 }
 
+/** Whether a call changes something, which would be lost if its page went before it ran. */
+const outlivesPage = (call: Call) => !Object.hasOwn(reads, call.name);
+
 async function enter(held: Hold) {
-  await run(() => openFor(held)).catch(() => undefined);
+  const options = { evenLeaving: [...pending.values()].some(outlivesPage) };
+  await run(() => openFor(held, options), options).catch(() => undefined);
   if (held.lost) return;
   broadcast({ type: 'ready' });
   // A tab in view takes over from one out of view that was next in line.
@@ -234,7 +253,7 @@ let unfetched = false;
 async function openFor(held: Hold, { evenLeaving = false } = {}): Promise<WasmDriver | undefined> {
   clearIdle();
   if (db) return db;
-  const ready = async () => (evenLeaving ? undefined : stays());
+  const ready = async () => (evenLeaving ? undefined : mayOpen());
   for (let attempt = 0; !held.lost; attempt++) {
     try {
       // Kept once installed, even when it can't be filled, so letting go of the file releases it.
@@ -387,7 +406,7 @@ async function respond(held: Hold, call: Call): Promise<Reply | undefined> {
   const wait = !(call.name === 'removeAccount' && (call.args[1] as { ifSent?: boolean } | undefined)?.ifSent);
   const release = waitsForSync.has(call.name) ? await sync?.halt(call.args[0] as string, wait) : undefined;
   try {
-    const options = { evenLeaving: !Object.hasOwn(reads, call.name) };
+    const options = { evenLeaving: outlivesPage(call) };
     return await run(() => answer(held, call, options), options);
   } finally {
     release?.();
