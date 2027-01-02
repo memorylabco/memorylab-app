@@ -38,7 +38,7 @@ export default function UseAiScreen() {
     >
       <Heading title="May AI read your notes?" text="Memory Lab can use AI to help you learn. We ask only once." />
       <Features items={told} />
-      <Link href="https://www.memorylab.co/privacy-policy" hitSlop={12} style={[styles.link, { color: colors.link }]}>
+      <Link href="https://www.memorylab.co/privacy-policy" style={[styles.link, { color: colors.link }]}>
         Privacy Policy
       </Link>
       <Text style={[styles.either, { color: colors.secondary }]}>
@@ -50,5 +50,5 @@ export default function UseAiScreen() {
 
 const styles = StyleSheet.create({
   either: { fontFamily: fonts.body, fontSize: 13, lineHeight: 19 },
-  link: { alignSelf: 'flex-start', fontFamily: fonts.bodyBold, fontSize: 14 },
+  link: { alignSelf: 'flex-start', paddingVertical: 12, marginVertical: -12, fontFamily: fonts.bodyBold, fontSize: 14 },
 });
