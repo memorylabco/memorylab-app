@@ -269,6 +269,56 @@ describe('a guest who signs up or in', () => {
     expect(api.notes().map(({ userId }) => userId)).toEqual(Array(4).fill('bob@example.com'));
   });
 
+  const inAccount = async (v1: Awaited<ReturnType<typeof leftBy1213>>, title: string, fields: Record<string, unknown> = {}) => {
+    const { _meta, _rev, _attachments, ...doc } = (await v1.rows()).find((row) => row.title === title)!;
+    api.savedElsewhere({ ...doc, _deleted: false, userId: 'ada@example.com', ...fields });
+  };
+
+  it.each<[string, Record<string, unknown> | undefined]>([
+    ['lacks', undefined],
+    ['has an earlier copy of', { title: 'Econ', updatedAt: 1 }],
+  ])('has the deck saved that their note is in, where the account has the note but %s the deck', async (_, deck) => {
+    const v1 = await leftBy1213(browser);
+    await v1.write({ id: 'studies', userId: guest, contentType: 'topic', title: 'Studies' });
+    await v1.change('Economics', { topicId: 'studies' });
+    await inAccount(v1, 'Opportunity cost', { content: 'Changed on the phone', updatedAt: Date.now() });
+    if (deck) await inAccount(v1, 'Economics', deck);
+    const note = savedNote('Opportunity cost');
+    render(<Home />);
+
+    await signIn();
+
+    await heading(moved);
+    expect(savedNote('Economics')).toMatchObject({ id: note.topicId, topicId: 'studies' });
+    expect(saved()).toEqual([...everything, 'Studies'].sort());
+    expect(savedNote('Opportunity cost')).toEqual(note);
+  });
+
+  it('has the topic saved that their deck is in, where the account has the deck but not the topic', async () => {
+    const v1 = await leftBy1213(browser);
+    await v1.write({ id: 'studies', userId: guest, contentType: 'topic', title: 'Studies' });
+    await v1.change('Economics', { topicId: 'studies' });
+    await inAccount(v1, 'Economics');
+    await inAccount(v1, 'Opportunity cost');
+    render(<Home />);
+
+    await signIn();
+
+    await heading(moved);
+    expect(saved()).toContain('Studies');
+  });
+
+  it('has no deck saved that the account took its note out of', async () => {
+    const v1 = await leftBy1213(browser);
+    await inAccount(v1, 'Opportunity cost', { topicId: null, updatedAt: Date.now() });
+    render(<Home />);
+
+    await signIn();
+
+    await heading(moved);
+    expect(saved()).toEqual(['Opportunity cost', 'Sunk cost', 'Week 1 reading']);
+  });
+
   it('has a note in a deck that is gone saved in none', async () => {
     const v1 = await leftBy1213(browser);
     await v1.change('Economics', { _deleted: '1' });
