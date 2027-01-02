@@ -1,7 +1,7 @@
 import { type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
-import { useLayoutEffect, useRef } from 'react';
-import type { TextInputProps } from 'react-native';
+import { useLayoutEffect, useRef, type Ref } from 'react';
+import type { TextInputInstance, TextInputProps } from 'react-native';
 
 import { openAppDatabase } from './storage/appDatabase';
 import { acceptIdToken, network, speech } from './test/fakes';
@@ -28,7 +28,7 @@ const RealTextInput = ReactNative.TextInput;
  * A field as iOS lays it out: for what is typed at once, but for text the app gives it, for the text it held until
  * then. It is laid out again only once one of its props changes.
  */
-function IosTextInput(props: TextInputProps) {
+function IosTextInput({ ref, ...props }: TextInputProps & { ref?: Ref<TextInputInstance> }) {
   const held = useRef(props.value ?? '');
   const laidOutFor = useRef('');
   const look = JSON.stringify(props);
@@ -41,6 +41,7 @@ function IosTextInput(props: TextInputProps) {
   return (
     <RealTextInput
       {...props}
+      ref={ref}
       onChangeText={(text) => {
         held.current = text;
         props.onChangeText?.(text);
