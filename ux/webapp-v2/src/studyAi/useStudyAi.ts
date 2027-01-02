@@ -8,11 +8,13 @@ import type { NoteFields } from '@memorylab/storage';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
 import { useAuth } from '../auth/AuthProvider';
+import { authorisedFetch } from '../auth/authorisedFetch';
 import { contentApiUrl } from '../auth/config';
 import type { Place } from '../frame/place';
 import { useQuiz } from '../quiz/QuizProvider';
 import { locks } from '../notes/drafts';
 import { useStorage } from '../storage/StorageProvider';
+import { draftForNote } from '../suggestions/draftForNote';
 import { useUnsavedText } from '../update/typedText';
 import { openIn, screenNow, type AskedOn, type EarlyQuestion } from './screenContext';
 import type { Session } from './session';
@@ -445,11 +447,15 @@ export function useStudyAi({
     batchesChanged();
   }
 
-  /** Saves a note made from an answer as a batch of its own, which Undo takes back, and returns the batch. */
+  /**
+   * Saves a note made from an answer as a batch of its own, which Undo takes back, and returns the batch. One with no
+   * card is drafted one once it is saved.
+   */
   async function saveNote(fields: NoteFields): Promise<string> {
-    const changes = await storage.write('applyStudyAiChanges', userId, [
-      { name: 'createNote', args: [userId, crypto.randomUUID(), fields] },
-    ]);
+    const id = crypto.randomUUID();
+    const changes = await storage.write('applyStudyAiChanges', userId, [{ name: 'createNote', args: [userId, id, fields] }]);
+    const { title, content } = fields;
+    if (user && online) void draftForNote(storage, authorisedFetch(contentApiUrl, user.idToken), userId, id, { title, content });
     const batch = crypto.randomUUID();
     batches.set(batch, { userId, changes, undo: { status: 'ready' } });
     batchesChanged();

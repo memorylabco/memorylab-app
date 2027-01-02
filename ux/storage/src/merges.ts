@@ -83,6 +83,7 @@ export function mergeNotes(db: Database, userId: string, connectionId: string, s
       tags: result.tags,
       flashcard: result.flashcard,
       cloze: result.cloze,
+      draftedCard: result.draftedCard,
       mergedNotes: result.mergedNotes,
     });
     moveConnections(tx, userId, found);

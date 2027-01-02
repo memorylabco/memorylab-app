@@ -4,6 +4,20 @@ export { fileNewNote, nothingSettled, type Filing, type NewNoteFiling, type Sett
 export { changedSubstantially, MIN_WORDS, noteWords, type NoteText } from './noteWords';
 export * from './fsrs';
 export { clozeAnswers, clozeParts, fillBlanks, type ClozePart } from './cloze';
+export {
+  clozeOf,
+  flashcardOf,
+  storedCard,
+  takesDraft,
+  untouchedDraft,
+  draftFields,
+  withoutDraft,
+  type Card,
+  type CardKind,
+  type Cloze,
+  type Flashcard,
+} from './draftedCard';
+export { draftCard } from './draftCard';
 export * from './connections';
 export * from './connectionGraph';
 export { groupByDeck, type DeckGroup, type DeckLink, type Grouping } from './deckGroups';

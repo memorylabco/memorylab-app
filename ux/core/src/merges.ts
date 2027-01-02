@@ -1,5 +1,6 @@
 import { fillBlanks } from './cloze';
 import type { ContentDocument } from './contentDocument';
+import { clozeOf, flashcardOf, takesDraft, untouchedDraft, withoutDraft } from './draftedCard';
 import { replaceNoteLinks } from './noteLinks';
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -13,6 +14,7 @@ export type MergedNote = Pick<ContentDocument, 'id'> & {
   tags?: unknown;
   flashcard?: any;
   cloze?: any;
+  draftedCard?: any;
 };
 
 /** The notes merged into the note, as each was merged, oldest merge first. */
@@ -62,9 +64,26 @@ function clozeText(note: MergedNote): string[] {
 /**
  * The kept note as merging the other note into it leaves it. The other note's title, unless it is the kept note's,
  * and its text follow the kept note's text. The kept note takes each kind of card it lacks, and the other note's card
- * of a kind it has follows as text. Tags are both notes', and the rest is the kept note's.
+ * of a kind it has follows as text. A card the AI drafted never follows as text: the other note's goes only to a kept
+ * note with no card, and the kept note's gives way to the other note's own. Tags are both notes', and the rest is the
+ * kept note's.
  */
 export function mergedNote(kept: ContentDocument, merged: MergedNote): ContentDocument {
+  const draft = untouchedDraft(kept);
+  const other = untouchedDraft(merged);
+  const takesOwn = draft && other !== draft && (draft === 'flashcard' ? flashcardOf(merged) : clozeOf(merged));
+  const takesOther = other && !draft && takesDraft(kept);
+  return {
+    ...withCardsMerged(takesOwn ? withoutDraft(kept) : kept, other && !takesOther ? withoutDraft(merged) : merged),
+    ...(takesOther ? { draftedCard: merged.draftedCard } : {}),
+    mergedNotes: [
+      ...mergedNotes(kept),
+      { id: merged.id, title: merged.title, content: merged.content, tags: merged.tags, flashcard: merged.flashcard, cloze: merged.cloze },
+    ],
+  };
+}
+
+function withCardsMerged(kept: ContentDocument, merged: MergedNote): ContentDocument {
   const takesFlashcard = hasFlashcard(merged) && !hasFlashcard(kept);
   const takesCloze = hasCloze(merged) && !hasCloze(kept);
   const added = [
@@ -79,9 +98,5 @@ export function mergedNote(kept: ContentDocument, merged: MergedNote): ContentDo
     tags: mergedTags(kept, merged),
     ...(takesFlashcard ? { flashcard: merged.flashcard } : {}),
     ...(takesCloze ? { cloze: merged.cloze } : {}),
-    mergedNotes: [
-      ...mergedNotes(kept),
-      { id: merged.id, title: merged.title, content: merged.content, tags: merged.tags, flashcard: merged.flashcard, cloze: merged.cloze },
-    ],
   };
 }

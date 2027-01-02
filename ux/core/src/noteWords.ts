@@ -1,9 +1,13 @@
 export type NoteText = { title: string; content: string };
 
+// Chinese and Japanese put no spaces between words, so each character counts as one.
+const UNSPACED = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/g;
+
 /** The words of a note that decide its suggestions; links are left out, so adding one doesn't count as a change. */
 export function noteWords({ title, content }: NoteText): string[] {
   return `${title} ${content.replace(/\[\[[^\]]*\]\]/g, ' ')}`
     .toLowerCase()
+    .replace(UNSPACED, ' $& ')
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 }

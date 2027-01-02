@@ -204,6 +204,8 @@ function NoteForm({
     userId,
     id,
     isNew,
+    isBegun: toWrite,
+    note,
     read,
     onLink: (linked) => editorRef.current && insertNoteLink(editorRef.current, linked),
   });
