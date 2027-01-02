@@ -248,7 +248,10 @@ export function StudyAiScreen({ over, asked }: { over: OpenDocument | null; aske
               current={ai.threadId}
               onChoose={async (id) => {
                 // The composer comes back only once the conversation chosen is the one a message continues.
-                if (await ai.openThread(id)) setListing(false);
+                if (!(await ai.openThread(id))) return;
+                // A question still waiting for AI was for a conversation of its own.
+                setToAsk(undefined);
+                setListing(false);
               }}
             />
           ) : started ? (

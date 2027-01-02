@@ -173,7 +173,7 @@ export function NoteForm({
   const gate = useAiGate(suggestions, left?.wasOffline);
   const links = useLinkSuggestions(suggestions && gate.allowed, draft.title, draft.content);
   const linked = linkedNotes(draft.content);
-  const unlinked = links.filter((note) => !linked.some((link) => link.id === note.id));
+  const unlinked = (gate.off ? [] : links).filter((note) => !linked.some((link) => link.id === note.id));
   const [pickingDeck, setPickingDeck] = useState(false);
   const [deckChosen, setDeckChosen] = useState(left?.deckChosen ?? false);
   const [settled, setSettled] = useState(left?.settled ?? nothingSettled);
@@ -310,7 +310,7 @@ export function NoteForm({
     const filed = write((db, userId) => fileLeftNote(db, userId, id, note, suggestion, { deckChosen, settled }));
     onFiled?.(filed);
   };
-  const filing = suggested
+  const filing = suggested && !gate.off
     ? fileNewNote({
         mode,
         suggested: {

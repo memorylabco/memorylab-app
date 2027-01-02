@@ -26,10 +26,7 @@ export function useAiConnectivity(): Connectivity | 'off' {
 export function useAiFetch() {
   const { authorizedFetch } = useAuth();
   const userId = useUserId();
-  return async (path: string, init?: RequestInit): Promise<Response> => {
-    if (!saidYes(appDatabase(), userId)) throw new Error('AI is off');
-    return authorizedFetch(path, init);
-  };
+  return (path: string, init?: RequestInit) => authorizedFetch(path, init, () => saidYes(appDatabase(), userId));
 }
 
 /** Whether the account has answered. Once true it stays true until it signs out, so a sync that drops the answer doesn't take someone out of the app. */

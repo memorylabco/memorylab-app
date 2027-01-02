@@ -86,12 +86,15 @@ export default function OnboardingScreen() {
   const offered = useReminderOffered();
   const markOffered = useMarkReminderOffered();
   // Read once, as making decks changes which steps apply.
-  const [{ steps, notes, decks }] = useState(() => {
-    const read = onboardingSteps(appDatabase(), userId);
-    const steps = ai ? read.steps : read.steps.filter((step) => step !== 'mode');
-    return { ...read, steps: offered ? steps : [...steps, 'reminder' as const] };
+  const [{ allSteps, notes, decks }] = useState(() => {
+    const { steps, ...held } = onboardingSteps(appDatabase(), userId);
+    return { ...held, allSteps: offered ? steps : [...steps, 'reminder' as const] };
   });
-  const [index, setIndex] = useState(0);
+  const [reached, setReached] = useState<OnboardingStep | 'reminder'>(allSteps[0]);
+  // AI can be turned off or on elsewhere while setup shows.
+  const steps = ai ? allSteps : allSteps.filter((step) => step !== 'mode');
+  const step = steps.includes(reached) ? reached : allSteps[allSteps.indexOf(reached) - 1];
+  const index = steps.indexOf(step);
   const [mode, setMode] = useState<AiMode>(() => onboardingMode(appDatabase(), userId));
   const [modePicked, setModePicked] = useState(false);
   const [own, setOwn] = useState<string[]>([]);
@@ -102,7 +105,6 @@ export default function OnboardingScreen() {
   // Each subject keeps its deck's id, so a second tap of "Create" makes no second deck.
   const deckIds = useRef(new Map<string, string>());
 
-  const step: OnboardingStep | 'reminder' = steps[index];
   const shown = [...own, ...subjects];
   // One write, as a second change to the settings in the same millisecond can lose to the push of the first.
   const next = (save?: Change<unknown>) => {
@@ -115,13 +117,14 @@ export default function OnboardingScreen() {
     if (last) return;
     // Read as the mode opens, as another device can save one while the steps before it show.
     if (steps[index + 1] === 'mode' && !modePicked) setMode(onboardingMode(appDatabase(), userId));
-    setIndex(index + 1);
+    setReached(steps[index + 1]);
   };
   const skip = () => {
     markOffered();
     write(skipOnboarding);
   };
-  const back = useCallback(() => setIndex(index - 1), [index]);
+  const before = steps[index - 1];
+  const back = useCallback(() => setReached(before), [before]);
   const place = { step: index + 1, of: steps.length, onBack: index > 0 ? back : undefined };
 
   const pickMode = (picked: AiMode) => {
