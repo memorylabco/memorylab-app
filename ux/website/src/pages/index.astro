@@ -77,14 +77,12 @@ const BULLET_BODY = "m-0 text-base text-[#666] leading-[1.6]";
       <!-- Video -->
       <div id="demo" class="mx-auto box-border max-w-[1200px] px-12 max-md:px-6 max-sm:px-4 mt-[var(--space-section)] mb-[var(--space-feature-gap)]">
         <div class="video-frame" id="video-frame" data-video-id={VIDEO_ID}>
-          <div class="video-player-slot">
-            <div id="video-player"></div>
-          </div>
+          <div class="video-player-slot" id="video-player"></div>
           <button
             type="button"
             class="video-overlay"
             id="video-overlay"
-            style={`background-image: url('https://img.youtube.com/vi/${VIDEO_ID}/maxresdefault.jpg')`}
+            style="background-image: url('/img/how-it-works.jpg')"
             aria-label="Play video: See how it works"
           >
             <span class="video-play-btn">
@@ -423,7 +421,7 @@ const BULLET_BODY = "m-0 text-base text-[#666] leading-[1.6]";
     height: 100%;
   }
 
-  /* The YouTube API replaces #video-player with an iframe that has no scope attribute */
+  /* The player's iframe is added by script, so it has no scope attribute */
   .video-player-slot :global(iframe) {
     width: 100%;
     height: 100%;
