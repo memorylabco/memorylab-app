@@ -37,14 +37,14 @@ const controls = async (name: string) =>
   );
 
 describe('the tabs of Settings', () => {
-  it('open on Profile, which holds who is signed in, the theme, the extension and the account', async () => {
+  it('open on Profile, which holds who is signed in, the theme and the account', async () => {
     app.open('/settings');
     await settings();
 
-    expect(screen.getAllByRole('tab').map((each) => each.textContent)).toEqual(['Profile', 'Revision', 'AI']);
+    expect(screen.getAllByRole('tab').map((each) => each.textContent)).toEqual(['Profile', 'Revision', 'AI', 'Capture']);
     expect(tab('Profile')).toHaveAttribute('aria-selected', 'true');
     expect(await panel('Profile')).toHaveTextContent('ada@example.com');
-    expect(await controls('Profile')).toEqual(['Sign out', 'System', 'Light', 'Dark', 'Get the extension', 'Delete account…']);
+    expect(await controls('Profile')).toEqual(['Sign out', 'System', 'Light', 'Dark', 'Delete account…']);
   });
 
   it('hold every revision setting under Revision, and the AI’s under AI', async () => {
@@ -68,6 +68,19 @@ describe('the tabs of Settings', () => {
     await user.click(tab('AI'));
     expect(await controls('AI')).toEqual(['Autopilot', 'Copilot']);
     expect(screen.queryByRole('combobox', { name: 'Target recall' })).not.toBeInTheDocument();
+  });
+
+  it('hold the extension, and Claude and ChatGPT, under Capture', async () => {
+    app.open('/settings');
+    await settings();
+
+    await user.click(tab('Capture'));
+
+    expect(await controls('Capture')).toEqual([
+      'Get the extension',
+      'Set it up in Claude and ChatGPT, opens in a new tab',
+      'Copy the connector’s address',
+    ]);
   });
 
   it('are moved between with the arrow keys, and Tab then goes into the one chosen', async () => {
@@ -95,6 +108,7 @@ describe('the tabs of Settings', () => {
   it.each([
     ['/settings?tab=revision', 'Revision'],
     ['/settings?tab=ai', 'AI'],
+    ['/settings?tab=capture', 'Capture'],
     ['/settings?tab=profile', 'Profile'],
     ['/settings?tab=no-such-tab', 'Profile'],
   ])('open at %s on %s', async (path, name) => {
