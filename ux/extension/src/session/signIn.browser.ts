@@ -3,19 +3,24 @@ import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { webAppUrl } from '../browser/addresses';
 import { homeOf, test as base, type Chrome } from '../browser/chrome';
-import { answerWebApp, startContentApi } from '../browser/signInServers';
+import { startSignInServers } from '../browser/signInServers';
 
 const extension = resolve(import.meta.dirname, '../../dist-browser/extension');
 const bridge = resolve(import.meta.dirname, '../../../webapp-v2/src/auth/__fixtures__/auth-bridge.js');
 
-const test = base.extend<{ extensionId: string; contentApi: Awaited<ReturnType<typeof startContentApi>> }>({
+const extensionId = 'fcdfoignmdgecjkmhfbpknjdhfaaeghg';
+
+const test = base.extend<{ servers: Awaited<ReturnType<typeof startSignInServers>> }>({
   extension,
-  extensionId: 'fcdfoignmdgecjkmhfbpknjdhfaaeghg',
-  contentApi: async ({ extensionId }, use) => {
-    const api = await startContentApi(`chrome-extension://${extensionId}`);
-    await use(api);
-    await api.close();
-  },
+  servers: [
+    async ({}, use, testInfo) => {
+      mkdirSync(testInfo.outputDir, { recursive: true });
+      const servers = await startSignInServers(testInfo.outputDir, `chrome-extension://${extensionId}`, 'ada@example.com');
+      await use(servers);
+      await servers.close();
+    },
+    { auto: true },
+  ],
 });
 
 async function openPanel(browser: Chrome) {
@@ -42,9 +47,8 @@ async function signInToWebApp({ context }: Chrome) {
 
 const isSignedIn = (panel: Page, email: string) => expect(panel.getByText(email)).toBeVisible();
 
-test('signing up through Google signs the extension in, and survives restarting Chrome', async ({ openChrome, contentApi }) => {
+test('signing up through Google signs the extension in, and survives restarting Chrome', async ({ openChrome, servers }) => {
   const browser = await openChrome();
-  await answerWebApp(browser.context, 'ada@example.com');
   const panel = await openPanel(browser);
 
   const tab = await pressSignUp(browser, panel);
@@ -56,15 +60,14 @@ test('signing up through Google signs the extension in, and survives restarting 
 
   const reopened = await openChrome();
   await isSignedIn(await openPanel(reopened), 'ada@example.com');
-  expect(contentApi.requests).toEqual(['POST /api/authenticate/exchange-token']);
+  expect(servers.fromExtension).toEqual(['POST /api/authenticate/exchange-token']);
 });
 
 test('someone signed in to the web app is signed in by pressing Sign up alone, and signs out of the extension alone', async ({
   openChrome,
-  contentApi,
+  servers,
 }) => {
   const browser = await openChrome();
-  await answerWebApp(browser.context, 'ada@example.com');
   await signInToWebApp(browser);
   const panel = await openPanel(browser);
 
@@ -73,15 +76,14 @@ test('someone signed in to the web app is signed in by pressing Sign up alone, a
   await isSignedIn(panel, 'ada@example.com');
   await panel.getByRole('button', { name: 'Sign out' }).click();
   await expect(panel.getByRole('button', { name: 'Sign up', exact: true })).toBeVisible();
-  expect(contentApi.requests).toEqual(['POST /api/authenticate/exchange-token']);
+  expect(servers.fromExtension).toEqual(['POST /api/authenticate/exchange-token']);
 
   await pressSignUp(browser, panel);
   await isSignedIn(panel, 'ada@example.com');
 });
 
-test('only the sign-in page can reach the extension', async ({ openChrome, extensionId }) => {
+test('only the sign-in page can reach the extension', async ({ openChrome }) => {
   const { context } = await openChrome();
-  await answerWebApp(context, 'ada@example.com');
   const page = await context.newPage();
   const canSend = () => page.evaluate(() => typeof (globalThis as { chrome?: typeof chrome }).chrome?.runtime?.sendMessage);
 
@@ -123,8 +125,7 @@ test.describe('extension 1.2.13', () => {
 
   test('still gets its sign-in from the same page', async ({ openChrome }) => {
     const browser = await openChrome();
-    await answerWebApp(browser.context, 'ada@example.com');
-    const page = await browser.context.newPage();
+      const page = await browser.context.newPage();
     await page.goto(`${webAppUrl}/auth?extensionAuth=true&provider=google`);
     await page.getByRole('button', { name: 'Continue with Google' }).click();
 

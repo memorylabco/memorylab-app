@@ -1,5 +1,6 @@
 import { test as base, chromium, type BrowserContext, type Worker } from '@playwright/test';
 import { resolve } from 'node:path';
+import { hostRules } from './addresses';
 
 const production = resolve(import.meta.dirname, '../../dist');
 
@@ -13,6 +14,8 @@ async function open(profile: string, extension: string): Promise<BrowserContext>
       `--disable-extensions-except=${extension}`,
       `--load-extension=${extension}`,
       '--enable-unsafe-extension-debugging',
+      `--host-resolver-rules=${hostRules}`,
+      '--ignore-certificate-errors',
     ],
   });
   await context.route('https://site.example/**', (route) => route.fulfill({ contentType: 'text/html', body: 'A page to read' }));

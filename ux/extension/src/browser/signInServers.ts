@@ -1,15 +1,14 @@
-import type { BrowserContext } from '@playwright/test';
-import { createServer } from 'node:http';
-import { contentApiPort } from './addresses';
-
-// The web app calls this content API whenever it is served from localhost.
-const webContentApi = 'http://localhost:7072/api';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { createServer, type IncomingMessage, type RequestListener, type Server, type ServerResponse } from 'node:http';
+import { createServer as createSecureServer } from 'node:https';
+import { contentApiPort, firebasePort, webAppUrl } from './addresses';
 
 const base64 = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
 let issued = 0;
 
 // Firebase's client reads an ID token's claims, and checks no signature.
-function firebaseToken(email: string) {
+function idTokenFor(email: string) {
   const now = Math.floor(Date.now() / 1000);
   const claims = { sub: `uid-${email}`, user_id: `uid-${email}`, email, iat: now, exp: now + 3600, jti: ++issued };
   return `${base64({ alg: 'none' })}.${base64(claims)}.`;
@@ -17,57 +16,87 @@ function firebaseToken(email: string) {
 
 const emailIn = (token: string): string => JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString()).email;
 
-/** Answers the sign-in page's requests to Firebase and the content API. Google signs everyone in as `email`. */
-export async function answerWebApp(context: BrowserContext, email: string) {
-  await context.route(`${webContentApi}/**`, (route) => {
-    const url = new URL(route.request().url());
-    if (url.pathname !== '/api/google/authenticate/start') return route.fulfill({ status: 503 });
-    return route.fulfill({ status: 302, headers: { Location: `${url.searchParams.get('state')}#customToken=custom` } });
-  });
-  await context.route('https://identitytoolkit.googleapis.com/**', (route) => {
-    if (route.request().url().includes('accounts:signInWithCustomToken')) {
-      return route.fulfill({ json: { idToken: firebaseToken(email), refreshToken: 'web-refresh', expiresIn: '3600' } });
-    }
-    return route.fulfill({ json: { users: [{ localId: `uid-${email}`, email, emailVerified: true }] } });
-  });
-  await context.route('https://securetoken.googleapis.com/**', (route) =>
-    route.fulfill({
-      json: { access_token: firebaseToken(email), refresh_token: 'web-refresh', expires_in: '3600' },
-    }),
-  );
+async function bodyOf(request: IncomingMessage) {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) chunks.push(chunk);
+  return Buffer.concat(chunks).toString();
 }
 
-/** The content API the extension calls. It lets in only the extension's own origin, as Azure is set to. */
-export async function startContentApi(extensionOrigin: string) {
+// Lets in the given origins alone, as a browser sees it.
+function answerAcrossOrigins(request: IncomingMessage, response: ServerResponse, origins: string[]) {
+  const { origin } = request.headers;
+  if (origin && origins.includes(origin)) {
+    response.setHeader('Access-Control-Allow-Origin', origin);
+    response.setHeader('Access-Control-Allow-Headers', request.headers['access-control-request-headers'] ?? '');
+  }
+  if (request.method !== 'OPTIONS') return false;
+  response.writeHead(204).end();
+  return true;
+}
+
+const json = (response: ServerResponse, status: number, body: object) => response.writeHead(status).end(JSON.stringify(body));
+
+const listen = (server: Server, port: number) => new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
+
+function close(server: Server) {
+  server.closeAllConnections();
+  return new Promise((resolve) => server.close(resolve));
+}
+
+function selfSigned(folder: string) {
+  const [key, cert] = [`${folder}/key.pem`, `${folder}/cert.pem`];
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=test', '-keyout', key, '-out', cert], {
+    stdio: 'ignore',
+  });
+  return { key: readFileSync(key), cert: readFileSync(cert) };
+}
+
+/** Firebase and the content API, for the web app and the extension. Google signs everyone in as `email`. */
+export async function startSignInServers(folder: string, extensionOrigin: string, email: string) {
   const refreshTokens = new Map<string, string>();
-  const requests: string[] = [];
-  const server = createServer(async (request, response) => {
-    const answer = (status: number, body?: object) => response.writeHead(status).end(body && JSON.stringify(body));
-    if (request.headers.origin === extensionOrigin) {
-      response.setHeader('Access-Control-Allow-Origin', extensionOrigin);
-      response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-    }
-    if (request.method === 'OPTIONS') return answer(204);
-    const chunks: Buffer[] = [];
-    for await (const chunk of request) chunks.push(chunk);
-    const body = JSON.parse(Buffer.concat(chunks).toString());
-    const path = `${request.method} ${request.url}`;
-    requests.push(path);
-    const session = (email: string) => {
+  const fromExtension: string[] = [];
+
+  const contentApi: RequestListener = async (request, response) => {
+    if (answerAcrossOrigins(request, response, [webAppUrl, extensionOrigin])) return;
+    const url = new URL(request.url!, 'http://localhost');
+    const path = `${request.method} ${url.pathname}`;
+    if (request.headers.origin === extensionOrigin) fromExtension.push(path);
+    const session = (account: string) => {
       const refreshToken = `refresh-${++issued}`;
-      refreshTokens.set(refreshToken, email);
-      return { token: firebaseToken(email), refreshToken, expiresIn: 3600 };
+      refreshTokens.set(refreshToken, account);
+      return { token: idTokenFor(account), refreshToken, expiresIn: 3600 };
     };
+    const body = await bodyOf(request);
+    if (path === 'GET /api/google/authenticate/start') {
+      return response.writeHead(302, { Location: `${url.searchParams.get('state')}#customToken=custom` }).end();
+    }
     if (path === 'POST /api/authenticate/exchange-token') {
-      const email = emailIn(body.firebaseToken);
-      return answer(200, { user: { id: 'u1', email }, ...session(email) });
+      const account = emailIn(JSON.parse(body).firebaseToken);
+      return json(response, 200, { user: { id: 'u1', email: account }, ...session(account) });
     }
     if (path === 'POST /api/authenticate/refresh') {
-      const email = refreshTokens.get(body.refreshToken);
-      return email ? answer(200, session(email)) : answer(401, { error: 'Invalid or expired refresh token' });
+      const account = refreshTokens.get(JSON.parse(body).refreshToken);
+      return account ? json(response, 200, session(account)) : json(response, 401, { error: 'Invalid or expired refresh token' });
     }
-    answer(404);
-  });
-  await new Promise<void>((resolve) => server.listen(contentApiPort, 'localhost', resolve));
-  return { requests, close: () => new Promise((resolve) => server.close(resolve)) };
+    json(response, 503, {});
+  };
+
+  const firebase: RequestListener = async (request, response) => {
+    if (answerAcrossOrigins(request, response, [webAppUrl])) return;
+    await bodyOf(request);
+    const signedIn = { refreshToken: 'web-refresh', expiresIn: '3600' };
+    if (request.url!.startsWith('/v1/accounts:signInWithCustomToken')) return json(response, 200, { idToken: idTokenFor(email), ...signedIn });
+    if (request.url!.startsWith('/v1/accounts:lookup')) {
+      return json(response, 200, { users: [{ localId: `uid-${email}`, email, emailVerified: true }] });
+    }
+    if (request.url!.startsWith('/v1/token')) {
+      return json(response, 200, { access_token: idTokenFor(email), refresh_token: 'web-refresh', expires_in: '3600' });
+    }
+    json(response, 404, {});
+  };
+
+  const servers = [createServer(contentApi), createSecureServer(selfSigned(folder), firebase)] as const;
+  await listen(servers[0], contentApiPort);
+  await listen(servers[1], firebasePort);
+  return { fromExtension, close: () => Promise.all(servers.map(close)) };
 }
