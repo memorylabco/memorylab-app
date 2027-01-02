@@ -112,3 +112,19 @@ test('the counts end on one line, also of a closed topic, and so does the row of
 
   expect(await rightOf(sidebar.getByRole('link', { name: 'Thesis' }))).toBe(await rightOf(sidebar.getByRole('link', { name: 'Home' })));
 });
+
+test("a press on a page's icon opens the page, however many pages it is inside", async ({ tabs }) => {
+  const { page, holds, write } = await tabs.openApp('/');
+  await holds();
+  for (let level = 1; level <= 15; level++) {
+    const parentId = level > 1 ? `p${level - 1}` : null;
+    await write('createDocument', { id: `p${level}`, userId: 'alice', contentType: 'page', title: `Level ${level}`, content: '', parentId, isArchived: false });
+  }
+  const sidebar = page.getByRole('navigation', { name: 'Main' });
+  for (let level = 1; level <= 14; level++) await sidebar.getByRole('button', { name: `Expand Level ${level}`, exact: true }).click();
+
+  for (const level of [1, 8, 11, 12, 13, 14]) {
+    await sidebar.getByRole('link', { name: `Level ${level}`, exact: true }).locator('svg').click({ timeout: 5_000 });
+    await expect.poll(() => page.evaluate(() => window.app.path())).toBe(`/pages/p${level}`);
+  }
+});
