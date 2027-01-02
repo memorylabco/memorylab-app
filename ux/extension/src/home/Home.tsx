@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button } from 'webapp-v2/src/components/Button';
 import { LogoIcon } from 'webapp-v2/src/components/icons';
 import { IdeaIcon } from '../ideas/IdeaIcon';
@@ -18,8 +18,9 @@ export function Home() {
   const account = useAccount();
   const saves = useSaves(account?.id);
   const showsSave = saves.saving.length > 0 || saves.saved !== undefined;
-  const [findingIdeas, setFindingIdeas] = useState(false);
-  useEffect(() => setFindingIdeas(false), [account?.id]);
+  // The account they are found for, so the next person doesn't see them.
+  const [ideasFor, setIdeasFor] = useState<string | null>(null);
+  const findingIdeas = !!account && ideasFor === account.id;
   return (
     <>
       <header className="home-header">
@@ -51,7 +52,7 @@ export function Home() {
             {/* What is being written or picked stays while a save is shown. */}
             <div className="home-write" hidden={showsSave || findingIdeas}>
               <WriteNote key={account.id} account={account.id} onSaved={saves.show} />
-              <button className="home-ideas" onClick={() => setFindingIdeas(true)}>
+              <button className="home-ideas" onClick={() => setIdeasFor(account.id)}>
                 <IdeaIcon />
                 <span>
                   <strong>Key ideas from this page</strong>
@@ -63,7 +64,7 @@ export function Home() {
             </div>
             {findingIdeas && (
               <div className="home-write" hidden={showsSave}>
-                <KeyIdeas account={account.id} onSaved={(notes) => void remember(account.id, ...notes)} onClose={() => setFindingIdeas(false)} />
+                <KeyIdeas account={account.id} onSaved={(notes) => void remember(account.id, ...notes)} onClose={() => setIdeasFor(null)} />
               </div>
             )}
           </>

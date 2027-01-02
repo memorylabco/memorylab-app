@@ -120,8 +120,10 @@ describe('proposing ideas', () => {
   });
 
   it('keeps the title and link of the page it read when the tab has gone to another since', async () => {
+    await openPanel();
+    await screen.findByText(/^Select text on sleep\.example/);
     browser.afterRead = () => Object.assign(browser.tab, { title: 'Another page', url: 'https://sleep.example/another' });
-    await askForIdeas();
+    press(/^Key ideas from this page/);
     await screen.findByRole('group', { name: 'Ideas to save' });
 
     expect(api.pages[0]).toMatchObject({ pageTitle: 'How sleep helps you remember', url: 'https://sleep.example/memory' });
