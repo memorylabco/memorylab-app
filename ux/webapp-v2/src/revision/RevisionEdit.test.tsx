@@ -99,7 +99,26 @@ describe('the edit panel', () => {
     expect(app.stored(id)!.reviewData.repetitions).toBeUndefined();
   });
 
-  it('puts the focus back on the card after Done from Edit, so the keys answer it', async () => {
+  it('opens from a button that comes before More options in the card’s focus order, before and after the answer shows', async () => {
+    const user = userEvent.setup();
+    const app = revisionApp();
+    const id = app.note();
+    app.open(`/revision/session?notes=${id}`);
+    await progress();
+    const tabsThroughCard = async () => {
+      act(() => card().focus());
+      await user.tab();
+      expect(within(card()).getByRole('button', { name: 'Edit note' })).toHaveFocus();
+      await user.tab();
+      expect(within(card()).getByRole('button', { name: 'More options' })).toHaveFocus();
+    };
+
+    await tabsThroughCard();
+    await user.click(screen.getByRole('button', { name: /^Show answer/ }));
+    await tabsThroughCard();
+  });
+
+  it('puts the focus back on Edit after Done, and the keys still answer the card', async () => {
     const user = userEvent.setup();
     const app = revisionApp();
     const id = app.note();
@@ -110,7 +129,7 @@ describe('the edit panel', () => {
     await panel();
     await done(user);
     await panelClosed();
-    await waitFor(() => expect(card()).toHaveFocus());
+    await waitFor(() => expect(within(card()).getByRole('button', { name: 'Edit note' })).toHaveFocus());
     await user.keyboard(' 2');
 
     await screen.findByRole('heading', { name: 'Session complete' });

@@ -84,12 +84,29 @@ async function save() {
   await fireEvent.press(button);
 }
 
+describe('the buttons at the top of the card', () => {
+  const atTop = () => within(card()).getAllByRole('button').map((button) => button.props.accessibilityLabel);
+
+  test.each([
+    ['a flashcard', { flashcard }, 'Show answer', 'Edit flashcard'],
+    ['a cloze', { cloze }, 'Reveal answers', 'Edit cloze'],
+    ['a plain note', {}, 'Show note', 'Edit note'],
+  ])('on %s, are only Edit and More options, before and after the answer shows', async (_kind, fields, reveal, edit) => {
+    pulled(fields);
+    await startSession();
+
+    expect(atTop()).toEqual([edit, 'More options']);
+    expect(screen.getAllByRole('button', { name: edit })).toHaveLength(1);
+    await press(reveal);
+    expect(atTop()).toEqual([edit, 'More options']);
+  });
+});
+
 describe('a flashcard', () => {
-  test('Edit beside Show answer opens its editor, and Done shows the edited card, still waiting for an answer', async () => {
+  test('Edit opens its editor, and Done shows the edited card, still waiting for an answer', async () => {
     pulled({ flashcard });
     await startSession();
 
-    expect(within(card()).queryByRole('button', { name: 'Edit flashcard' })).toBeNull();
     await press('Edit flashcard');
     expect(screen.getByRole('header', { name: 'Edit card' })).toBeVisible();
     expect(screen.getByLabelText('Front')).toHaveDisplayValue('What folds into cristae?');
@@ -168,7 +185,7 @@ describe('a flashcard', () => {
     expect(queued()).toEqual([]);
   });
 
-  test('the pencil at the top of an answered card edits it and returns to the answer still shown', async () => {
+  test('Edit on an answered card edits it and returns to the answer still shown', async () => {
     pulled({ flashcard });
     await startSession();
     await press('Show answer');
@@ -232,7 +249,7 @@ describe('a flashcard', () => {
 });
 
 describe('a cloze', () => {
-  test('Edit beside Reveal answers opens its editor, and Done stores the cloze in the web’s shape', async () => {
+  test('Edit opens its editor, and Done stores the cloze in the web’s shape', async () => {
     pulled({ cloze });
     await startSession();
 
@@ -247,7 +264,7 @@ describe('a cloze', () => {
     expect(within(card()).getByText('Krebs cycle')).toBeVisible();
   });
 
-  test('the pencil beside Hide edits an answered cloze and returns to its answers still shown', async () => {
+  test('Edit on an answered cloze edits it and returns to its answers still shown', async () => {
     pulled({ cloze });
     await startSession();
     await press('Reveal answers');
@@ -258,7 +275,6 @@ describe('a cloze', () => {
 
     expect(within(card()).getByText('The matrix')).toBeVisible();
     expect(screen.getByText('Blank revealed.')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Hide' })).toBeVisible();
     expect(screen.getByRole('button', { name: /^Easy/ })).toBeVisible();
   });
 
@@ -284,7 +300,7 @@ describe('a cloze', () => {
 });
 
 describe('a plain note', () => {
-  test('Edit beside Show note opens its title and text, and Save shows them, still waiting for an answer', async () => {
+  test('Edit opens its title and text, and Save shows them, still waiting for an answer', async () => {
     const before = pulled();
     await startSession();
 

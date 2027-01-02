@@ -132,6 +132,7 @@ function SessionRun({ cards: initialCards, asked: initialAsked, deckTitles, sett
   const [startedAt] = useState(() => Date.now());
   const busy = useRef(false);
   const cardRef = useRef<HTMLElement>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
 
   const card = cards[index] as ContentDocument | undefined;
   const cardAsks = card ? asked[card.id] : undefined;
@@ -239,8 +240,7 @@ function SessionRun({ cards: initialCards, asked: initialAsked, deckTitles, sett
 
   const wasEditing = useRef(false);
   useEffect(() => {
-    // So Space and the rating keys answer the card, not the button that opened the panel.
-    if (wasEditing.current && !editing) cardRef.current?.focus();
+    if (wasEditing.current && !editing) editRef.current?.focus();
     wasEditing.current = editing !== null;
   }, [editing]);
 
@@ -309,6 +309,7 @@ function SessionRun({ cards: initialCards, asked: initialAsked, deckTitles, sett
             <CardView
               key={card.id}
               ref={cardRef}
+              editRef={editRef}
               note={card}
               asked={cardAsks}
               deck={deckTitles.get(card.topicId)}
@@ -319,12 +320,6 @@ function SessionRun({ cards: initialCards, asked: initialAsked, deckTitles, sett
               onEdit={edit}
             />
             <div className="session-actions">
-              <button type="button" aria-label="Edit note" className="session-edit-open" onClick={edit}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M4 20h4l10-10-4-4L4 16v4z" />
-                  <path d="M13.5 6.5l4 4" />
-                </svg>
-              </button>
               {revealed ? (
                 <RatingButtons note={card} settings={settings} today={today} offered={offered} onRate={rate} />
               ) : (
@@ -434,6 +429,7 @@ function CardView({
   onStopRevising,
   onEdit,
   ref,
+  editRef,
 }: {
   note: ContentDocument;
   asked: ExerciseCard | undefined;
@@ -444,6 +440,7 @@ function CardView({
   onStopRevising: () => void;
   onEdit: () => void;
   ref: Ref<HTMLElement>;
+  editRef: Ref<HTMLButtonElement>;
 }) {
   const title = noteTitle(note);
   const exercise = asked?.exercise.kind ?? 'recall';
@@ -455,21 +452,29 @@ function CardView({
           <span className="session-chip">{exerciseNames[exercise]}</span>
           {deck && <span className="session-card-deck">{deck}</span>}
         </div>
-        <Menu
-          trigger={
-            <button type="button" aria-label="More options" className="session-more">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <circle cx="5" cy="12" r="1.8" />
-                <circle cx="12" cy="12" r="1.8" />
-                <circle cx="19" cy="12" r="1.8" />
-              </svg>
-            </button>
-          }
-        >
-          <MenuItem onClick={onOpenNote}>Open note</MenuItem>
-          {isRevising(note) && <MenuItem onClick={onStopRevising}>Stop revising</MenuItem>}
-          <MenuItem onClick={onArchive}>Archive</MenuItem>
-        </Menu>
+        <div className="session-card-buttons">
+          <button ref={editRef} type="button" aria-label="Edit note" className="session-card-button" onClick={onEdit}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 20h4l10-10-4-4L4 16v4z" />
+              <path d="M13.5 6.5l4 4" />
+            </svg>
+          </button>
+          <Menu
+            trigger={
+              <button type="button" aria-label="More options" className="session-card-button">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <circle cx="5" cy="12" r="1.8" />
+                  <circle cx="12" cy="12" r="1.8" />
+                  <circle cx="19" cy="12" r="1.8" />
+                </svg>
+              </button>
+            }
+          >
+            <MenuItem onClick={onOpenNote}>Open note</MenuItem>
+            {isRevising(note) && <MenuItem onClick={onStopRevising}>Stop revising</MenuItem>}
+            <MenuItem onClick={onArchive}>Archive</MenuItem>
+          </Menu>
+        </div>
       </div>
 
       <div className="session-card-body">

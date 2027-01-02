@@ -669,11 +669,6 @@ test('a cloze shows its blanks, then its answers, from the shape the web stores'
   expect(screen.getByText('DNA')).toBeVisible();
   expect(screen.queryByLabelText('Blank 1')).toBeNull();
   expect(screen.getByText('Both blanks revealed.')).toBeVisible();
-
-  await fireEvent.press(screen.getByRole('button', { name: 'Hide' }));
-
-  expect(screen.getByLabelText('Blank 1')).toBeVisible();
-  expect(screen.queryByRole('button', { name: /^Easy/ })).toBeNull();
 });
 
 test('a plain note shows its title, then its content on reveal', async () => {
