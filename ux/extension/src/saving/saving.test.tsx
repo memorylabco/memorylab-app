@@ -666,6 +666,7 @@ describe('where it is saved from', () => {
     rightClick();
     render(<Home />);
     expect(await screen.findByRole('heading', { name: 'Sign up or sign in to save this' })).toBeVisible();
+    expect(screen.getByText(/^Keep this panel open while you sign in/)).toBeVisible();
     expect(screen.getByText('the next best alternative')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Agree and sign up to start saving' })).toBeVisible();
     expect(api.requests).toEqual([]);

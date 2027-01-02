@@ -12,7 +12,7 @@ export function SignedOut({ saves: { saving, stopped } }: { saves: ReturnType<ty
       {saving.toReversed().map(({ id, page }) => (
         <section key={id} className="saved-note" aria-label="Not saved yet">
           <Quote text={page.selection} />
-          <p className="saved-hint">Kept here until you sign in, or close Chrome.</p>
+          <p className="saved-hint">Keep this panel open while you sign in, and it’s saved right after. Closing Chrome loses it.</p>
           <Button size="sm" onClick={() => void endSave(id)}>
             Dismiss
           </Button>
