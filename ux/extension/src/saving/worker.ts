@@ -42,10 +42,10 @@ async function save(tab: chrome.tabs.Tab, frames: Frames, selectedText = '') {
 
 /** Saves what is selected on a page from the right-click menu and the keyboard shortcut. */
 export function saveFromPages() {
-  chrome.runtime.onInstalled.addListener(async () => {
-    await chrome.contextMenus.removeAll();
-    chrome.contextMenus.create({ id: saveSelection, title: 'Save to Memory Lab', contexts: ['selection'] });
-  });
+  // At each start, as Chrome can take an update while it is closed and then not say so.
+  void chrome.contextMenus
+    .removeAll()
+    .then(() => chrome.contextMenus.create({ id: saveSelection, title: 'Save to Memory Lab', contexts: ['selection'] }));
   chrome.contextMenus.onClicked.addListener(({ menuItemId, frameId, selectionText }, tab) => {
     if (menuItemId === saveSelection && tab) void save(tab, { frameIds: [frameId ?? 0] }, selectionText);
   });

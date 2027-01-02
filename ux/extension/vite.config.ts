@@ -33,9 +33,9 @@ export default defineConfig({
   resolve: { dedupe: ['react', 'react-dom'] },
   build: {
     rolldownOptions: {
-      input: { index: 'index.html', welcome: 'welcome.html', background: 'src/background.ts' },
-      // The manifest names the service worker's file.
-      output: { entryFileNames: ({ name }) => (name === 'background' ? 'background.js' : 'assets/[name]-[hash].js') },
+      input: { index: 'index.html', welcome: 'welcome.html', worker: 'src/background.ts' },
+      // The manifest names the service worker's file, which isn't 1.2.13's background.js: Chrome can keep running that after an update.
+      output: { entryFileNames: ({ name }) => (name === 'worker' ? 'worker.js' : 'assets/[name]-[hash].js') },
     },
   },
   test: {
