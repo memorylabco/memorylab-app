@@ -158,9 +158,9 @@ function Topic({ group, place }: { group: DeckGroup; place: Place }) {
   return (
     <li>
       <button type="button" className="sidebar-topic" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="sidebar-grow">{title}</span>
+        <span>{title}</span>
+        <ChevronRightIcon className="sidebar-chevron" />
         {!open && <span className="sidebar-count">{group.decks.length + (group.notInDeck ? 1 : 0)}</span>}
-        <ChevronRightIcon size={14} strokeWidth="2.4" className="sidebar-chevron" />
       </button>
       {open && (
         <ul className="sidebar-list">
