@@ -60,10 +60,13 @@ export type SelectionNote = {
 };
 
 /** The note a reply holds, under the id and the time the person saved the selection with. */
-export function draftOf({ id, createdAt, page }: { id: string; createdAt: number; page: PageSelection }, reply: SelectionNote): Draft {
+export function draftOf(
+  { id, createdAt, page, captureMethod }: Pick<Draft, 'id' | 'createdAt' | 'captureMethod'> & { page: PageSelection },
+  reply: SelectionNote,
+): Draft {
   const { title, explanation, content, deck } = reply;
   const card = cardInReply(reply as { flashcard?: unknown; cloze?: unknown });
-  return { id, createdAt, page, title, explanation, content, deck, ...(card ? draftFields({}, card) : {}) };
+  return { id, createdAt, page, captureMethod, title, explanation, content, deck, ...(card ? draftFields({}, card) : {}) };
 }
 
 /** Has the AI write a note from a selection. It saves nothing. */
@@ -77,7 +80,7 @@ export async function findKeyIdeas(account: string, { text, pageTitle, url }: { 
   const { ideas, deck, tooLittleText } = await ask<IdeasReply>(account, '/ai/key-ideas', { text, pageTitle, url }, signal);
   const page = { selection: '', before: '', after: '', pageTitle, ...(url ? { url } : {}) };
   const notes = ideas.map(({ line, ...idea }) =>
-    draftOf({ id: crypto.randomUUID(), createdAt: Date.now(), page }, { ...idea, explanation: line, deck }),
+    draftOf({ id: crypto.randomUUID(), createdAt: Date.now(), page, captureMethod: 'keyIdeas' }, { ...idea, explanation: line, deck }),
   );
   return { ideas: notes, tooLittleText };
 }
@@ -88,7 +91,7 @@ export const listDecks = async (account: string) => (await ask<{ decks: Deck[] }
 export const redraft = (account: string, { id, title, content }: Draft, kind: CardKind, signal: AbortSignal): Promise<Card | null> =>
   draftCard<AbortSignal>(sendAs(account), { noteId: id, title, content }, kind, signal);
 
-function documentOf({ id, createdAt, title, content, deck, draftedCard, ...cards }: Draft): ContentDocument {
+function documentOf({ id, createdAt, title, content, deck, captureMethod, draftedCard, exerciseRewrites, ...cards }: Draft): ContentDocument {
   const [flashcard, cloze] = [flashcardOf(cards), clozeOf(cards)];
   return {
     id,
@@ -103,6 +106,8 @@ function documentOf({ id, createdAt, title, content, deck, draftedCard, ...cards
     ...(flashcard && storedCard({}, 'flashcard', flashcard)),
     ...(cloze && storedCard({}, 'cloze', cloze)),
     draftedCard,
+    captureMethod,
+    exerciseRewrites,
     createdAt,
     updatedAt: Date.now(),
     _deleted: false,
@@ -156,7 +161,12 @@ export async function draftExercise(account: string, draft: Draft): Promise<Part
   return fields;
 }
 
-const cardFields = ({ flashcard, cloze, draftedCard }: Record<string, any>): Partial<Draft> => ({ flashcard, cloze, draftedCard });
+const cardFields = ({ flashcard, cloze, draftedCard, exerciseRewrites }: Record<string, any>): Partial<Draft> => ({
+  flashcard,
+  cloze,
+  draftedCard,
+  exerciseRewrites,
+});
 
 const cardsOf = (note: Record<string, unknown>) => JSON.stringify([flashcardOf(note), clozeOf(note)]);
 

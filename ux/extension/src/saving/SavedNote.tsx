@@ -1,4 +1,4 @@
-import { clozeOf, draftFields, flashcardOf, storedCard, untouchedDraft, type Card, type CardKind, type Cloze, type Flashcard } from '@memorylab/core';
+import { clozeOf, flashcardOf, rewriteFields, storedCard, untouchedDraft, type Card, type CardKind, type Cloze, type Flashcard } from '@memorylab/core';
 import { Fragment, useState, type ReactNode } from 'react';
 import { useOnline } from 'webapp-v2/src/frame/online';
 import { CardForm } from 'webapp-v2/src/notes/details/CardForm';
@@ -94,7 +94,7 @@ export function SavedNote({
             const card = await rewrite(as, signal);
             if (!card) return false;
             setProblem(null);
-            const outcome = await onChange!(draftFields(note, card));
+            const outcome = await onChange!(rewriteFields(note, card));
             // The line itself says when it only failed.
             if (outcome === 'changed' || outcome === 'deleted') setProblem(outcome);
             return outcome === 'saved';

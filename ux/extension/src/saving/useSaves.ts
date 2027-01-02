@@ -37,7 +37,7 @@ async function finish(save: PendingSave, account: string): Promise<Draft | undef
     let { draft } = save;
     if (!save.account) await updateSave(save.id, { account });
     if (!draft) {
-      draft = draftOf(save, await noteFromSelection(account, save.page));
+      draft = draftOf({ ...save, captureMethod: 'selection' }, await noteFromSelection(account, save.page));
       // Trying again then saves this note, rather than having the AI write another.
       await updateSave(save.id, { draft });
     }

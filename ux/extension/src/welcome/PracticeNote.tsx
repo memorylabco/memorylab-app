@@ -12,6 +12,7 @@ const flashcard = {
 const written: Draft = {
   id: 'practice',
   createdAt: 0,
+  captureMethod: 'selection',
   title: 'Octopuses have three hearts',
   explanation: 'Two pump blood through the gills; the third pumps it through the rest of the body.',
   content: '',
