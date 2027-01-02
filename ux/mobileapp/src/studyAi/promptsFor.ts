@@ -64,7 +64,7 @@ function ownPrompts(db: Database, userId: string): Prompt[] {
   const hard = noteToExplain(db, userId, due);
   if (hard) prompts.push({ does: 'explain', before: 'Explain ', name: nameOf(hard), after: ' simply', about: about(hard) });
 
-  const edited = notes.filter((note) => note.id !== hard?.id && nameOf(note)).sort((a, b) => editedAtOf(b) - editedAtOf(a))[0];
+  const edited = notes.filter(nameOf).sort((a, b) => editedAtOf(b) - editedAtOf(a))[0];
   if (edited) {
     prompts.push(
       listedConnections(db, userId, edited.id).length
