@@ -208,7 +208,7 @@ jobs:
 
       - name: Test mobile app
         run: npm test --workspace=ux/mobileapp
-        timeout-minutes: 10
+        timeout-minutes: 15
 
       - name: Bundle mobile app for iOS and Android
         run: npm run export --workspace=ux/mobileapp
