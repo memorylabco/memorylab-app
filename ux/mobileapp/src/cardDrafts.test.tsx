@@ -1,5 +1,5 @@
 import type { Card } from '@memorylab/core';
-import { allNotes, changeAiMode, createDocument, deleteDocument, getDocument, keepDraft, updateDocument, type Database } from '@memorylab/storage';
+import { allNotes, answerAi, changeAiMode, createDocument, deleteDocument, getDocument, keepDraft, updateDocument, type Database } from '@memorylab/storage';
 import { content } from '@memorylab/storage/schema';
 import { sql } from 'drizzle-orm';
 
@@ -67,11 +67,11 @@ function holdReplies() {
   };
 }
 
-async function openCapture() {
+async function openCapture({ aiOff = false } = {}) {
   await renderRouter('./src/app', { initialUrl: '/' });
   jest.useRealTimers();
   await press('New note');
-  await press('Write it myself');
+  if (!aiOff) await press('Write it myself');
   await editorPage();
 }
 
@@ -156,6 +156,18 @@ describe('a new note saved with no card', () => {
     await save();
     await waitFor(() => expect(made()).toBeDefined());
     await settle();
+    expect(asked()).toEqual([]);
+  });
+
+  test('is never sent while AI is off', async () => {
+    answerAi(db, user.id, false);
+    await openCapture({ aiOff: true });
+    await fireEvent.changeText(screen.getByLabelText('Title'), capital.title);
+    await typeInEditor(capital.content);
+    await save();
+    await waitFor(() => expect(made()).toBeDefined());
+    await settle();
+
     expect(asked()).toEqual([]);
   });
 
@@ -383,6 +395,23 @@ describe('a note with a draft', () => {
     expect(screen.getByRole('button', { name: 'Make it a cloze' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Remove' })).toBeEnabled();
+  });
+
+  test('can have it edited or removed with AI off, which says why it can’t be rewritten and can be turned on there', async () => {
+    drafted();
+    answerAi(db, user.id, false);
+    await openNote();
+    await fireEvent.press(await findLine('Flashcard'));
+
+    expect(screen.getByText('AI is off, so it can’t rewrite this.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Rewrite' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Make it a cloze' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeEnabled();
+
+    // Quiz me says so too, further down.
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Turn on AI' })[0]);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Rewrite' })).toBeEnabled());
   });
 
   test('can have it reported', async () => {
