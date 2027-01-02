@@ -1,3 +1,5 @@
+import type { BrowserContext } from '@playwright/test';
+
 import { expect, holdDatabase, note, test, type Status, type Tab } from './fixtures';
 
 // A browser tells a page it is about to be left before asking for the next one, and the page stays when that is a download.
@@ -62,7 +64,8 @@ test('a note written as its tab is being left is saved without waiting, though t
   expect((await tab.settled('written', 2000)).ok).toBe(true);
 });
 
-test('a note written as its tab is being left is saved without waiting, though the database is opening', async ({ context, tabs }) => {
+/** Opens a tab and leaves it as its database waits for SQLite's code, which the returned function then lets through. */
+async function leaveAsItOpens(context: BrowserContext, open: () => Promise<Tab>) {
   let fetched!: () => void;
   const held = new Promise<void>((resolve) => (fetched = resolve));
   let asked = false;
@@ -71,9 +74,14 @@ test('a note written as its tab is being left is saved without waiting, though t
     await held;
     await route.continue();
   });
-  const tab = await tabs.open();
+  const tab = await open();
   await expect.poll(() => asked).toBe(true);
   await leave(tab);
+  return { tab, fetched };
+}
+
+test('a note written as its tab is being left is saved without waiting, though the database is opening', async ({ context, tabs }) => {
+  const { tab, fetched } = await leaveAsItOpens(context, () => tabs.open());
   await readInBackground(tab, 'n1');
   fetched();
   await tab.page.waitForTimeout(500);
@@ -81,6 +89,18 @@ test('a note written as its tab is being left is saved without waiting, though t
 
   expect((await tab.settled('written', 1500)).ok).toBe(true);
   expect(await readDone(tab)).toBe(false);
+});
+
+test('a write that opens the database as its tab is being left starts no sync until the tab turns out to stay', async ({ api, context, tabs }) => {
+  api.accept('token-a');
+  const { tab, fetched } = await leaveAsItOpens(context, () => tabs.open({ token: 'token-a', syncEveryMs: 10 * 60_000 }));
+  await tab.fire('written', 'createNote', 'alice', 'n1', note('Written before the database opened'));
+  fetched();
+
+  expect((await tab.settled('written', 2000)).ok).toBe(true);
+  await tab.page.waitForTimeout(500);
+  expect(api.received).toEqual([]);
+  await expect.poll(() => api.server.get('n1')?.title, { timeout: 15_000 }).toBe('Written before the database opened');
 });
 
 test('a sync that fails as its tab is being left writes nothing', async ({ api, tabs }) => {
