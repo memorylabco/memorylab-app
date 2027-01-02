@@ -48,8 +48,10 @@ export async function pressIconOn({ context, id }: Chrome, url: string) {
 export const openPanels = ({ worker }: Chrome) =>
   worker.evaluate(async () => {
     const panels = await chrome.runtime.getContexts({ contextTypes: ['SIDE_PANEL' as chrome.runtime.ContextType] });
-    return panels.map((panel) => new URL(panel.documentUrl!).pathname);
+    return panels.map((panel) => panel.documentUrl);
   });
+
+export const homeOf = ({ id }: Chrome) => `chrome-extension://${id}/index.html`;
 
 // Chrome hides a tab's address from an extension without access to it.
 export const readableTabs = ({ worker }: Chrome) =>

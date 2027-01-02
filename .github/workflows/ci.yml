@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       web_v2: ${{ steps.areas.outputs.web_v2 }}
+      extension: ${{ steps.areas.outputs.extension }}
       mobile: ${{ steps.areas.outputs.mobile }}
       website: ${{ steps.areas.outputs.website }}
       web_v2_every_browser: ${{ steps.areas.outputs.web_v2_every_browser }}
@@ -141,6 +142,36 @@ jobs:
             ux/webapp-v2/test-results/**/error-context.md
           retention-days: 14
 
+  extension:
+    name: Chrome extension
+    needs: changes
+    if: needs.changes.outputs.extension == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --workspace=ux/extension
+
+      - name: Type-check the extension
+        run: npm run typecheck --workspace=ux/extension
+
+      - name: Test the extension
+        run: npm test --workspace=ux/extension
+
+      # The headless shell the other jobs use runs no extensions.
+      - name: Install Chromium for the browser tests
+        run: npx playwright install --with-deps --no-shell chromium
+
+      - name: Build the extension and test it in Chromium
+        run: npm run test:browser --workspace=ux/extension
+        timeout-minutes: 10
+
   mobile_app:
     name: Mobile app
     needs: changes
@@ -231,7 +262,7 @@ jobs:
   # The one check to require: a job that isn't needed is skipped, and a skipped matrix has another name.
   ci_passed:
     name: CI passed
-    needs: [changes, web_app_v2, web_app_v2_browsers, mobile_app, study_ai_hermes, website]
+    needs: [changes, web_app_v2, web_app_v2_browsers, extension, mobile_app, study_ai_hermes, website]
     if: always()
     runs-on: ubuntu-latest
     steps:
