@@ -348,20 +348,63 @@ describe('the exercise', () => {
     expect(note()).toMatchObject({ topicId: 'cells', flashcard: { back: 'What I gave up' } });
   });
 
-  it('is changed over another app’s change only once that has been shown', async () => {
-    await save();
-    fireEvent.click(await line());
-    press('Edit');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Back' }), { target: { value: 'What I gave up' } });
-    api.editElsewhere(note().id, { flashcard: { ...flashcard, back: 'Theirs' } });
+  describe('changed in another app while it is being edited', () => {
+    const back = () => screen.getByRole('textbox', { name: 'Back' });
 
-    press('Save card');
-    expect(await screen.findByRole('alert')).toHaveTextContent('changed in another app');
-    expect(note().flashcard.back).toBe('Theirs');
+    async function editWhileChanged(change: object) {
+      await save();
+      fireEvent.click(await line());
+      press('Edit');
+      fireEvent.change(back(), { target: { value: 'My edit' } });
+      api.editElsewhere(note().id, change);
+    }
 
-    press('Save card');
-    await screen.findByRole('button', { name: 'Edit flashcard' });
-    expect(note().flashcard.back).toBe('What I gave up');
+    it.each([
+      ['on saving it', async () => press('Save card')],
+      [
+        'on moving the note',
+        async () => {
+          press('Deck: Economics');
+          fireEvent.click(await screen.findByRole('option', { name: 'Cell biology' }));
+        },
+      ],
+    ])('shows what it says now beside the edit, %s, before the edit can replace it', async (_, act) => {
+      await editWhileChanged({ flashcard: { ...flashcard, back: 'Theirs' } });
+
+      await act();
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent('has changed since you opened it');
+      expect(within(alert).getByText('Theirs')).toBeVisible();
+      expect(back()).toHaveValue('My edit');
+      expect(note().flashcard.back).toBe('Theirs');
+
+      press('Save card');
+      await screen.findByRole('button', { name: 'Edit flashcard' });
+      expect(note().flashcard.back).toBe('My edit');
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('shows theirs in its place once the edit is cancelled', async () => {
+      await editWhileChanged({ flashcard: { ...flashcard, back: 'Theirs' } });
+      press('Save card');
+      await screen.findByRole('alert');
+
+      press('Cancel');
+
+      expect(screen.getByText('Theirs')).toBeVisible();
+      expect(screen.queryByRole('textbox')).toBeNull();
+      expect(screen.queryByText('My edit')).toBeNull();
+    });
+
+    it('says so when it was removed there, and keeps the edit', async () => {
+      await editWhileChanged({ flashcard: undefined });
+
+      press('Save card');
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('has been removed since you opened it');
+      expect(back()).toHaveValue('My edit');
+    });
   });
 
   it('says so when the note was deleted in another app', async () => {
