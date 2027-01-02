@@ -7,6 +7,7 @@ import Svg, { Path } from 'react-native-svg';
 import type { WeekDay } from '@memorylab/core';
 import type { Database } from '@memorylab/storage';
 
+import { useAiAllowed } from '@/ai/useAi';
 import { PillButton } from '@/capture/parts';
 import { FlameIcon, LogoMark, SearchIcon } from '@/components/icons';
 import { barText, stacked, useLargeText } from '@/components/largeText';
@@ -230,7 +231,7 @@ function Ungrouped({ count, onPress }: { count: number; onPress(): void }) {
   const colors = useColors();
   const large = useLargeText();
   const title = count === 1 ? '1 note isn’t in a deck yet' : `${count} notes aren’t in a deck yet`;
-  const detail = 'Study AI suggests a deck for each one.';
+  const detail = useAiAllowed() ? 'Study AI suggests a deck for each one.' : 'Pick a deck for each one.';
   return (
     <Pressable
       accessibilityRole="link"

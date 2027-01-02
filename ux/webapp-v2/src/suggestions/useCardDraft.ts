@@ -1,9 +1,8 @@
 import { CARD_WORDS, draftCard, takesDraft, type Card, type ContentDocument, type NoteText } from '@memorylab/core';
 import { useEffect, useState } from 'react';
 
+import { aiFetch } from '../ai/useAi';
 import { useAuth } from '../auth/AuthProvider';
-import { authorisedFetch } from '../auth/authorisedFetch';
-import { contentApiUrl } from '../auth/config';
 import { useStorage } from '../storage/StorageProvider';
 import { useAskOnPause } from './askOnPause';
 import { draftForNote } from './draftForNote';
@@ -43,7 +42,7 @@ export function useCardDraft({
   const [chosen, setChosen] = useState(false);
   const signedIn = user?.id === userId ? user : undefined;
   const drafting = allowed && !!signedIn && !chosen && text.content.trim() !== '' && (!note || takesDraft(note));
-  const send = () => authorisedFetch(contentApiUrl, signedIn!.idToken);
+  const send = () => aiFetch(storage, signedIn!);
 
   const drafted = useAskOnPause(
     drafting,

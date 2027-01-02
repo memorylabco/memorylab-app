@@ -7,9 +7,8 @@ import { followRun, starting, type Working } from '@memorylab/agent/steps';
 import type { NoteFields } from '@memorylab/storage';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
+import { aiFetch } from '../ai/useAi';
 import { useAuth } from '../auth/AuthProvider';
-import { authorisedFetch } from '../auth/authorisedFetch';
-import { contentApiUrl } from '../auth/config';
 import type { Place } from '../frame/place';
 import { useQuiz } from '../quiz/QuizProvider';
 import { locks } from '../notes/drafts';
@@ -107,7 +106,7 @@ export function useStudyAi({
     let stopped = false;
     import('./session').then(
       ({ startSession }) => {
-        if (!stopped) setSession(startSession({ storage, userId: user.id, baseUrl: contentApiUrl, idToken: user.idToken }));
+        if (!stopped) setSession(startSession({ storage, userId: user.id, api: aiFetch(storage, user) }));
       },
       () => {
         if (stopped) return;
@@ -455,7 +454,7 @@ export function useStudyAi({
     const id = crypto.randomUUID();
     const changes = await storage.write('applyStudyAiChanges', userId, [{ name: 'createNote', args: [userId, id, fields] }]);
     const { title, content } = fields;
-    if (user && online) void draftForNote(storage, authorisedFetch(contentApiUrl, user.idToken), userId, id, { title, content });
+    if (user && online) void draftForNote(storage, aiFetch(storage, user), userId, id, { title, content });
     const batch = crypto.randomUUID();
     batches.set(batch, { userId, changes, undo: { status: 'ready' } });
     batchesChanged();

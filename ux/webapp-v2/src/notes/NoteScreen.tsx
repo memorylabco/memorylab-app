@@ -16,6 +16,7 @@ import { NoteLinkTrigger, startNoteLink } from '../editor/noteLinkTrigger';
 import { noteExtensions, showNoteMarkdown, writeNoteMarkdown } from '../editor/noteMarkdown';
 import { changeTable, insertTable } from '../editor/table';
 import type { TableCommand } from '../editor/tableTools';
+import { useAi } from '../ai/useAi';
 import { useOnline } from '../frame/frameData';
 import { isOpenAgain, useScreenLocation, useSettingsOpen } from '../frame/screenLocation';
 import { useScreenTitle } from '../frame/screenTitle';
@@ -521,7 +522,8 @@ function TableItems({ editor }: { editor: Editor }) {
 
 /** Opens the prompt ⌘J opens, on the selected text. */
 function AskAiTool({ editor, disabled }: { editor: Editor; disabled: boolean }) {
-  const online = useOnline();
+  // With AI off, the prompt says so.
+  const online = useAi() !== 'offline';
   const selected = useEditorState({ editor, selector: ({ editor: current }) => askable(current.state) !== null });
   const key = shortcutKeyLabel();
   const shortcut = key === '⌘' ? '⌘J' : `${key} J`;
