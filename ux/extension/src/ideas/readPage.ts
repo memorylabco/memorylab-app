@@ -4,9 +4,11 @@ const longestPage = 30_000;
 /** Runs in the page, so it can use nothing from outside itself. */
 function mainText() {
   const enough = 200;
-  const texts = [...document.querySelectorAll<HTMLElement>('main, [role="main"], article')].map((element) => element.innerText.trim());
+  // The innerText of an element that isn't shown is all it holds, its scripts too.
+  const textOf = (element: HTMLElement) => (element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) ? element.innerText.trim() : '');
+  const texts = [...document.querySelectorAll<HTMLElement>('main, [role="main"], article')].map(textOf);
   const longest = texts.reduce((found, text) => (text.length > found.length ? text : found), '');
-  return longest.length >= enough ? longest : document.body.innerText.trim();
+  return longest.length >= enough ? longest : textOf(document.body);
 }
 
 export type PageText = { text: string; pageTitle: string; url?: string };
