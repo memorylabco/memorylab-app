@@ -1,11 +1,11 @@
 import { test as base, chromium, type BrowserContext, type Worker } from '@playwright/test';
 import { resolve } from 'node:path';
 
-const extension = resolve(import.meta.dirname, '../../dist');
+const production = resolve(import.meta.dirname, '../../dist');
 
 export type Chrome = { context: BrowserContext; worker: Worker; id: string };
 
-async function open(profile: string): Promise<BrowserContext> {
+async function open(profile: string, extension: string): Promise<BrowserContext> {
   const context = await chromium.launchPersistentContext(profile, {
     // Playwright's default headless browser has no extensions.
     channel: 'chromium',
@@ -20,11 +20,12 @@ async function open(profile: string): Promise<BrowserContext> {
 }
 
 // Opening Chrome again in the same test keeps its profile, as restarting it does.
-export const test = base.extend<{ openChrome: () => Promise<Chrome> }>({
-  openChrome: async ({}, use, testInfo) => {
+export const test = base.extend<{ extension: string; openChrome: () => Promise<Chrome> }>({
+  extension: [production, { option: true }],
+  openChrome: async ({ extension }, use, testInfo) => {
     const opened: BrowserContext[] = [];
     await use(async () => {
-      const context = await open(testInfo.outputPath('profile'));
+      const context = await open(testInfo.outputPath('profile'), extension);
       opened.push(context);
       const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker', { timeout: 10_000 }));
       return { context, worker, id: new URL(worker.url()).host };

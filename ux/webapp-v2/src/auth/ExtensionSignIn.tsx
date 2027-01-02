@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useScreenTitle } from '../frame/screenTitle';
 import { useAuth } from './AuthProvider';
 import { providerName, sendEmailLink, type Provider } from './contentApi';
+import { extensionIsHere, signInExtension } from './extensionV2';
 import { isUsedOrExpired, pageParams, providerReturn, signInWithEmailLink, startProvider } from './flows';
 import { errorCode, type SignedInUser } from './services';
 import {
@@ -23,16 +24,20 @@ type Step =
   | { name: 'options' }
   | { name: 'sent'; email: string }
   | { name: 'done' }
+  | { name: 'noExtension' }
   | { name: 'error'; detail: string };
 
 // The extension's auth-bridge.js listens only on a page whose query says extensionAuth=true, so every return URL keeps it.
-const returnPath = '/auth?extensionAuth=true';
+const bridgePath = '/auth?extensionAuth=true';
 const closeAfterMs = 2000;
 
 const askedProvider = (): Provider | null => {
   const provider = pageParams().get('provider');
   return provider === 'google' || provider === 'apple' ? provider : null;
 };
+
+// Extension v2 names each sign-in it asks for, and is answered directly. Version 1.2.13 doesn't, and has the bridge.
+const askedState = () => pageParams().get('state');
 
 export function ExtensionSignIn() {
   useScreenTitle('Sign in to the extension');
@@ -41,6 +46,8 @@ export function ExtensionSignIn() {
   const [busy, setBusy] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const started = useRef(false);
+  const [state] = useState(askedState);
+  const returnPath = state ? `${bridgePath}&state=${encodeURIComponent(state)}` : bridgePath;
 
   useEffect(() => {
     if (status === 'restoring' || started.current) return;
@@ -49,18 +56,23 @@ export function ExtensionSignIn() {
     const handOver = async (signedIn: SignedInUser) => {
       try {
         const token = await signedIn.idToken(true);
-        services.sendToExtension({ type: 'AUTH_SUCCESS', token });
+        if (!state) services.sendToExtension({ type: 'AUTH_SUCCESS', token });
+        else if (!(await signInExtension(state, token))) throw new Error('The extension didn’t accept this sign-in.');
         setStep({ name: 'done' });
         setTimeout(() => services.closeTab(), closeAfterMs);
       } catch (failure) {
         const message = failure instanceof Error ? failure.message : 'Failed to prepare extension authentication';
-        services.sendToExtension({ type: 'AUTH_ERROR', error: message });
+        if (!state) services.sendToExtension({ type: 'AUTH_ERROR', error: message });
         setStep({ name: 'error', detail: message });
       }
     };
 
     void (async () => {
       try {
+        if (state && !extensionIsHere()) {
+          setStep({ name: 'noExtension' });
+          return;
+        }
         const back = providerReturn();
         if (back && 'failed' in back) {
           const detail = back.failed === 'unasked' ? 'Sign-in didn’t finish.' : `${providerName[back.failed]} sign-in didn’t finish.`;
@@ -93,7 +105,7 @@ export function ExtensionSignIn() {
         setStep({ name: 'error', detail });
       }
     })();
-  }, [status, user, services]);
+  }, [status, user, services, state]);
 
   const signInWith = (provider: Provider) => startProvider(services, provider, returnPath);
 
@@ -148,6 +160,7 @@ export function ExtensionSignIn() {
             <span />
           </div>
           <EmailForm submitLabel="Email me a sign-in link" busy={busy} onSubmit={sendLink} />
+          {state && <p className="ml-signin-hint">New here? Signing in creates your account. No password needed.</p>}
         </>
       )}
 
@@ -163,6 +176,12 @@ export function ExtensionSignIn() {
           <a className="ml-signin-link-button" href="/">
             Open Memory Lab on the web
           </a>
+        </Notice>
+      )}
+
+      {step.name === 'noExtension' && (
+        <Notice tone="danger" icon={<WarningIcon />} title="The extension isn’t in this browser">
+          <p className="ml-signin-text">Open this link in the Chrome where you asked the extension to sign in.</p>
         </Notice>
       )}
 
