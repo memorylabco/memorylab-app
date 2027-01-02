@@ -2,6 +2,7 @@ import { startSession } from './session';
 import { change, read, type SignInRequest } from './store';
 
 const answerWithinMs = 60 * 60_000;
+const closeAfterMs = 2000;
 const page = () => `${import.meta.env.VITE_WEB_APP_URL}/auth`;
 
 const isOpen = (request: SignInRequest | undefined) => !!request && !request.answered && Date.now() < request.until;
@@ -18,7 +19,11 @@ export async function askToSignIn() {
       answered: false,
     },
   }));
-  await chrome.tabs.create({ url: `${page()}?extensionAuth=true&state=${signInRequest!.state}` });
+  // Chrome goes back to the opener when the sign-in's tab closes.
+  const [reading] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const url = `${page()}?extensionAuth=true&state=${signInRequest!.state}`;
+  const { id: signInTab } = await chrome.tabs.create({ url, openerTabId: reading?.id });
+  await chrome.storage.session.set({ signInTab });
 }
 
 async function isWaiting(state: unknown) {
@@ -53,6 +58,25 @@ async function answer(message: unknown) {
   return { signedIn: type === 'SIGN_IN' && (await accept(state, token)) };
 }
 
+// Chrome lets no page close a tab that has been elsewhere, as to Google and back. An emailed link's tab can be the mail's.
+async function closeSignInTab(tab: number) {
+  const { signInTab } = await chrome.storage.session.get<{ signInTab?: number }>('signInTab');
+  if (tab === signInTab) await chrome.tabs.remove(tab).catch(() => {});
+}
+
+// Returns a check, made once, of whether the tab still shows the page it does now.
+function watchPage(tab: number) {
+  let left = false;
+  const updated = (id: number, { status }: { status?: string }) => {
+    if (id === tab && status === 'loading') left = true;
+  };
+  chrome.tabs.onUpdated.addListener(updated);
+  return () => {
+    chrome.tabs.onUpdated.removeListener(updated);
+    return !left;
+  };
+}
+
 const isSignInPage = ({ url }: chrome.runtime.MessageSender) => {
   if (!url) return false;
   const { origin, pathname } = new URL(url);
@@ -63,7 +87,14 @@ const isSignInPage = ({ url }: chrome.runtime.MessageSender) => {
 export function answerSignInPage() {
   chrome.runtime.onMessageExternal.addListener((message, sender, respond) => {
     if (!isSignInPage(sender)) return;
-    void answer(message).then(respond);
+    const tab = sender.tab?.id;
+    const stillThere = tab === undefined ? () => false : watchPage(tab);
+    void answer(message).then((reply) => {
+      respond(reply);
+      setTimeout(() => {
+        if (stillThere() && reply.signedIn) void closeSignInTab(tab!);
+      }, closeAfterMs);
+    });
     return true;
   });
 }
