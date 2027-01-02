@@ -15,10 +15,18 @@ function FinishedAgo({ at }: { at: number }) {
   return <span className="quiz-result-time">{timeAgo(at, now)}</span>;
 }
 
+function QuizAgain({ onStart }: { onStart: () => void }) {
+  const ai = useAi();
+  return (
+    <button type="button" disabled={ai !== 'on'} onClick={onStart}>
+      Quiz again
+    </button>
+  );
+}
+
 /** A finished quiz in its Study AI thread. */
 export function QuizResult({ record }: { record: QuizRecord }) {
   const quiz = useQuiz();
-  const online = useAi() === 'on';
   const [open, setOpen] = useState(false);
   const answers = useId();
   return (
@@ -55,11 +63,7 @@ export function QuizResult({ record }: { record: QuizRecord }) {
         <button type="button" aria-expanded={open} aria-controls={answers} onClick={() => setOpen(!open)}>
           {open ? 'Hide answers' : 'Review answers'}
         </button>
-        {quiz && (
-          <button type="button" disabled={!online} onClick={() => void quiz.start(record.scope)}>
-            Quiz again
-          </button>
-        )}
+        {quiz && <QuizAgain onStart={() => void quiz.start(record.scope)} />}
       </div>
     </section>
   );
