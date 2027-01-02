@@ -19,6 +19,4 @@ export type Draft = {
   flashcard?: Flashcard;
   cloze?: Cloze;
   draftedCard?: Card;
-  /** How many times the AI rewrote its exercise. */
-  exerciseRewrites?: number;
 };

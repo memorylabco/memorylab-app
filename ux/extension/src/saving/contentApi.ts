@@ -91,7 +91,7 @@ export const listDecks = async (account: string) => (await ask<{ decks: Deck[] }
 export const redraft = (account: string, { id, title, content }: Draft, kind: CardKind, signal: AbortSignal): Promise<Card | null> =>
   draftCard<AbortSignal>(sendAs(account), { noteId: id, title, content }, kind, signal);
 
-function documentOf({ id, createdAt, title, content, deck, captureMethod, draftedCard, exerciseRewrites, ...cards }: Draft): ContentDocument {
+function documentOf({ id, createdAt, title, content, deck, captureMethod, draftedCard, ...cards }: Draft): ContentDocument {
   const [flashcard, cloze] = [flashcardOf(cards), clozeOf(cards)];
   return {
     id,
@@ -107,7 +107,6 @@ function documentOf({ id, createdAt, title, content, deck, captureMethod, drafte
     ...(cloze && storedCard({}, 'cloze', cloze)),
     draftedCard,
     captureMethod,
-    exerciseRewrites,
     createdAt,
     updatedAt: Date.now(),
     _deleted: false,
@@ -161,12 +160,7 @@ export async function draftExercise(account: string, draft: Draft): Promise<Part
   return fields;
 }
 
-const cardFields = ({ flashcard, cloze, draftedCard, exerciseRewrites }: Record<string, any>): Partial<Draft> => ({
-  flashcard,
-  cloze,
-  draftedCard,
-  exerciseRewrites,
-});
+const cardFields = ({ flashcard, cloze, draftedCard }: Record<string, any>): Partial<Draft> => ({ flashcard, cloze, draftedCard });
 
 const cardsOf = (note: Record<string, unknown>) => JSON.stringify([flashcardOf(note), clozeOf(note)]);
 
@@ -193,6 +187,7 @@ export async function changeNote(
 ): Promise<Partial<Draft>> {
   const { id } = draft;
   const changesCards = Object.keys(cards).length > 0;
+  const isRewrite = isEdit && cards.draftedCard !== undefined;
   const filing = deck === undefined ? {} : { topicId: deck?.id ?? null };
   // A push that names no earlier copy writes nothing over a saved note, and is answered with it.
   let [stored] = await push(account, [{ newDocumentState: documentOf(draft) }]);
@@ -202,7 +197,8 @@ export async function changeNote(
     const isAsShown = cardsOf(stored) === cardsOf(draft);
     const isOurs = unanswered.get(id)?.includes(cardsOf(stored));
     if (changesCards && !isAsShown && !isOurs) throw new ChangedElsewhere(cardFields(stored));
-    const fields = { ...(changesCards && !isAsShown ? cardFields(draft) : {}), ...cards, ...filing };
+    const count = isRewrite ? { exerciseRewrites: (stored.exerciseRewrites ?? 0) + 1 } : {};
+    const fields = { ...(changesCards && !isAsShown ? cardFields(draft) : {}), ...cards, ...count, ...filing };
     const updatedAt = isEdit ? Math.max(Date.now(), stored.updatedAt + 1) : stored.updatedAt + 1;
     const changed: ContentDocument = { ...stored, ...fields, lastEdit: lastEditAfter(stored, fields, updatedAt), updatedAt };
     const [conflict] = await push(account, [{ newDocumentState: changed, assumedMasterState: stored }]).catch((error: unknown) => {
