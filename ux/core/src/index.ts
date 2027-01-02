@@ -13,6 +13,7 @@ export {
   takesDraft,
   untouchedDraft,
   draftFields,
+  rewriteFields,
   withoutDraft,
   type Card,
   type CardKind,
@@ -31,6 +32,7 @@ export * from './search';
 export { gapNames } from './gapNames';
 export * from './graphLayout';
 export * from './graphScene';
+export type { CaptureMethod } from './captureMethod';
 export type { ContentDocument } from './contentDocument';
 export type { Checkpoint, PullResponse, SyncStatus } from './syncModels';
 export { linkEscapeTokenizers } from './linkEscapes';

@@ -126,6 +126,7 @@ test('a saved note keeps the title and the markdown typed in the editor, with re
     content: 'ser and estar',
     tags: [],
     topicId: null,
+    captureMethod: 'written',
     reviewData: JSON.parse(JSON.stringify(initializeReviewData())),
   });
   expect(screen).toHavePathname('/');
@@ -186,7 +187,7 @@ test('a note with a flashcard and a cloze is stored field for field as the web s
   await waitFor(() => expect(savedNotes()).toHaveLength(2));
   const saved = savedNotes().find((note) => note.id !== 'tagged')!;
   const { _deleted, ...fields } = saved;
-  expect({ ...fields, id: '<id>', userId: '<userId>' }).toEqual(webStored);
+  expect({ ...fields, id: '<id>', userId: '<userId>' }).toEqual({ ...webStored, captureMethod: 'written' });
 });
 
 test('the deck picker offers only the signed-in user\'s decks, and a note saved with none is ungrouped', async () => {

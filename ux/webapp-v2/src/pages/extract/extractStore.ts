@@ -24,6 +24,7 @@ export function saveExtractedNotes(db: Database, userId: string, pageId: string,
           tags: [],
           topicId: deckToSaveIn(tx, userId, note.deckId),
           referenceId: pageId,
+          captureMethod: 'ownPage',
         });
     }
   });
