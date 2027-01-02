@@ -21,6 +21,8 @@ export type SyncHost = {
   open(held: Hold): Promise<Database | undefined>;
   /** An ID token, which nothing waits for once the signal aborts. */
   token(refresh: boolean, signal: AbortSignal): Promise<string>;
+  /** Settles once the page isn't being left, as storing an answer uses the database. */
+  stays(): Promise<void>;
   /** Tells every tab that sync stored something. */
   stored(): void;
   /** Keeps the database file open while a sync runs. */
@@ -94,6 +96,7 @@ export function workerSync(
         waitFor(requestWaitMs);
         controller.enqueue(piece);
       },
+      flush: () => host.stays(),
     });
     return new Response(response.body.pipeThrough(pieces), response);
   }

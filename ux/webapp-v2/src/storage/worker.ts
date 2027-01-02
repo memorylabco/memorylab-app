@@ -26,6 +26,8 @@ const tab = crypto.randomUUID();
 const file = '/storage.db';
 // A browser freezes a tab only after minutes out of view, by when its worker has let the file go.
 const idleMs = 1000;
+// Most pages are gone well within this, and one that stays, as for a download, needs its reads again.
+const leavingMs = 3000;
 
 let name = '';
 let lockName = '';
@@ -51,6 +53,8 @@ let releaseLock = () => {};
 const pending = new Map<string, Call>();
 
 let work: Promise<unknown> = Promise.resolve();
+// Firefox crashes the tab when its page goes while the worker is using a file, so only what would be lost runs until this settles.
+let leaving: Promise<void> | undefined;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
 let sync: WorkerSync | undefined;
@@ -70,11 +74,40 @@ const whenAwake = (task: () => void) => (backlog ? backlog.push(task) : task());
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-/** Runs holder work one call at a time, so letting go of the file never lands inside a call. */
-function run<T>(task: () => Promise<T>): Promise<T> {
-  const next = work.then(task);
+const turns = new MessageChannel();
+const turnsWaiting: (() => void)[] = [];
+turns.port1.onmessage = () => turnsWaiting.shift()?.();
+/** Settles once the worker has taken in what its page had sent it by now, which work run back to back would keep waiting. */
+const turn = () =>
+  new Promise<void>((resolve) => {
+    turnsWaiting.push(resolve);
+    turns.port2.postMessage(null);
+  });
+
+/**
+ * Runs holder work one call at a time, so letting go of the file never lands inside a call. While the page is being
+ * left, work waits to see whether it stays, unless it runs `evenLeaving`.
+ */
+function run<T>(task: () => Promise<T>, { evenLeaving = false } = {}): Promise<T> {
+  const next = work.then(async () => {
+    if (!evenLeaving) await turn();
+    return leaving && !evenLeaving ? undefined : { result: await task() };
+  });
   work = next.catch(() => undefined);
-  return next;
+  return next.then((done) => (done ? done.result : stays().then(() => run(task))));
+}
+
+/** Settles once the page isn't being left. */
+async function stays() {
+  await turn();
+  while (leaving) await leaving;
+}
+
+function leave() {
+  const until = delay(leavingMs).then(() => {
+    if (leaving === until) leaving = undefined;
+  });
+  leaving = until;
 }
 
 function broadcast(message: Broadcast) {
@@ -178,7 +211,7 @@ function lose() {
   hold = undefined;
   setState();
   sync?.released();
-  void run(async () => letGo());
+  void run(async () => letGo(), { evenLeaving: true });
   requestLock(false);
 }
 
@@ -198,13 +231,14 @@ function leaveToLaterRelease(held: Hold) {
 // Kept across holds, as another tab can take the database before this one's next try.
 let unfetched = false;
 
-async function openFor(held: Hold): Promise<WasmDriver | undefined> {
+async function openFor(held: Hold, { evenLeaving = false } = {}): Promise<WasmDriver | undefined> {
   clearIdle();
   if (db) return db;
+  const ready = async () => (evenLeaving ? undefined : stays());
   for (let attempt = 0; !held.lost; attempt++) {
     try {
       // Kept once installed, even when it can't be filled, so letting go of the file releases it.
-      if (!pool) pool = await installPool(name);
+      if (!pool) pool = await installPool(name, ready);
       else await pool.unpauseVfs();
       await fillPool(pool);
       if (unfetched) post({ kind: 'databaseCode', fetched: true });
@@ -218,6 +252,7 @@ async function openFor(held: Hold): Promise<WasmDriver | undefined> {
       } else await delay(Math.min(25 * 2 ** attempt, 500));
     }
   }
+  await ready();
   if (held.lost || !pool) {
     letGo();
     return undefined;
@@ -276,7 +311,7 @@ function scheduleIdle() {
   idleTimer = setTimeout(
     () =>
       whenAwake(() => {
-        if (!visible) void run(async () => letGo());
+        if (!visible) void run(async () => letGo(), { evenLeaving: true });
       }),
     idleMs,
   );
@@ -320,9 +355,9 @@ function execute(database: WasmDriver, call: Call): unknown {
 }
 
 /** Answers a call as the holder, or returns nothing if this tab no longer holds the database. */
-async function answer(held: Hold, call: Call): Promise<Reply | undefined> {
+async function answer(held: Hold, call: Call, options: { evenLeaving: boolean }): Promise<Reply | undefined> {
   try {
-    const database = await openFor(held);
+    const database = await openFor(held, options);
     if (!database || held.lost) return undefined;
     const result = execute(database, call);
     if (removes(call, result)) {
@@ -352,7 +387,8 @@ async function respond(held: Hold, call: Call): Promise<Reply | undefined> {
   const wait = !(call.name === 'removeAccount' && (call.args[1] as { ifSent?: boolean } | undefined)?.ifSent);
   const release = waitsForSync.has(call.name) ? await sync?.halt(call.args[0] as string, wait) : undefined;
   try {
-    return await run(() => answer(held, call));
+    const options = { evenLeaving: !Object.hasOwn(reads, call.name) };
+    return await run(() => answer(held, call, options), options);
   } finally {
     release?.();
   }
@@ -375,6 +411,7 @@ function startSync(settings: SyncSettings) {
           signal.addEventListener('abort', () => tokens.delete(id), { once: true });
           post({ kind: 'token', id, refresh });
         }),
+      stays,
       stored: changed,
       busy(busy) {
         syncing = busy;
@@ -606,6 +643,8 @@ scope.onmessage = ({ data }) => {
         return void sync?.connectionChanged().finally(scheduleIdle);
       case 'sync':
         return syncSoon();
+      case 'leaving':
+        return leave();
       case 'call':
         return fromPage(data.call);
       case 'visibility':

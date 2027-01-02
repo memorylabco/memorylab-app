@@ -180,6 +180,7 @@ export function startStorage({ name = 'memorylab', sync }: { name?: string; sync
   const visible = () => document.visibilityState === 'visible';
   send({ kind: 'start', name, visible: visible(), sync });
   document.addEventListener('visibilitychange', () => send({ kind: 'visibility', visible: visible() }));
+  window.addEventListener('beforeunload', () => send({ kind: 'leaving' }));
   window.addEventListener('offline', () => send({ kind: 'connection' }));
   window.addEventListener('online', () => {
     send({ kind: 'connection' });

@@ -53,10 +53,11 @@ async function loadSqlite() {
  * Takes a file handle for every file in the database's pool, which only one worker in the origin can hold at once.
  * A pool another worker holds, or held until a moment ago, fails to install.
  */
-export async function installPool(name: string): Promise<SAHPoolUtil> {
+export async function installPool(name: string, beforeFiles: () => Promise<void>): Promise<SAHPoolUtil> {
   const sqlite = await loadSqlite().catch((error: unknown) => {
     throw new SqliteUnfetched('SQLite couldn’t be loaded', { cause: error });
   });
+  await beforeFiles();
   // The library's types leave out forceReinitIfPreviouslyFailed.
   const options = {
     name: 'opfs-sahpool',
