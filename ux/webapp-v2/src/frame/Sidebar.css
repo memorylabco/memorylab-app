@@ -277,6 +277,8 @@
 
 .sidebar-page {
   position: relative;
+  /* Deep in the tree, the sidebar scrolls sideways before the arrow covers the icon. */
+  min-width: 96px;
 }
 
 .sidebar-page-toggle {

@@ -230,7 +230,7 @@ function PageTree({ pages, place }: { pages: PageNode[]; place: Place }) {
         const open = parent && expanded.has(page.id);
         return (
           <li key={page.id}>
-            <div className="sidebar-page" style={{ paddingLeft: `calc(${depth} * var(--space-16))` }}>
+            <div className="sidebar-page" style={{ marginLeft: `calc(${depth} * var(--space-16))` }}>
               {parent && (
                 <button
                   type="button"
