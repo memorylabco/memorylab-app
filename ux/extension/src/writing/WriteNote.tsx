@@ -33,14 +33,26 @@ export function WriteNote({ account, onSaved }: { account: string; onSaved: (not
   const tries = useRef(newTries());
 
   const hasWritten = words.trim() !== '' || kind !== null;
-  const latest = useRef({ hasWritten, state });
-  latest.current = { hasWritten, state };
-  const { site, everyTab, followEveryTab, followOneTab } = useFollowing((selected) => {
+  // The quote last taken off or saved, which is still selected on its page.
+  const doneWith = useRef<PageSelection | null>(null);
+  const latest = useRef({ hasWritten, state, everyTab: false });
+  const { site, everyTab, followEveryTab, followOneTab } = useFollowing((selected, found) => {
     if (latest.current.state === 'saving') return;
+    if (found) {
+      const isDoneWith = selected.selection === doneWith.current?.selection && selected.url === doneWith.current.url;
+      // Going to a tab isn't asking for what was left selected there.
+      if (isDoneWith || (latest.current.everyTab && latest.current.hasWritten)) return;
+    }
     if (selected.selection) setPage(selected);
     // A click on the page shouldn't take away what they are writing about.
     else if (!latest.current.hasWritten) setPage(null);
   });
+  latest.current = { hasWritten, state, everyTab };
+
+  const removeQuote = () => {
+    if (page) doneWith.current = page;
+    setPage(null);
+  };
 
   const ready = kind ? canSaveCard(kind, cards[kind]) : page !== null || words.trim() !== '';
 
@@ -65,7 +77,7 @@ export function WriteNote({ account, onSaved }: { account: string; onSaved: (not
       return setState('failed');
     }
     tries.current = newTries();
-    setPage(null);
+    removeQuote();
     setWords('');
     setKind(null);
     setCards(noCards());
@@ -89,7 +101,7 @@ export function WriteNote({ account, onSaved }: { account: string; onSaved: (not
       {page && (
         <div className="write-quote">
           <Quote text={page.selection} />
-          <Button variant="ghost" size="sm" iconOnly aria-label="Remove the quote" disabled={state === 'saving'} onClick={() => setPage(null)}>
+          <Button variant="ghost" size="sm" iconOnly aria-label="Remove the quote" disabled={state === 'saving'} onClick={removeQuote}>
             <CloseIcon size={14} />
           </Button>
         </div>

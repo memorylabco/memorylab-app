@@ -129,6 +129,74 @@ describe('following the selection', () => {
     expect(api.notes()[0]!.content).toContain('(https://www.example.com/cost_%28economics%29)');
   });
 
+  it('starts from what was already selected as the icon is pressed', async () => {
+    await select('the next best alternative');
+
+    await openOnPage();
+
+    await quote('the next best alternative');
+  });
+
+  describe('a quote taken off, or saved', () => {
+    const other = { id: 8, windowId: 1, title: 'Other', url: 'https://other.example/' };
+    const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    async function selectAndRemove() {
+      browser.openTab(other);
+      await openOnPage();
+      await select('the next best alternative');
+      await quote('the next best alternative');
+      press('Remove the quote');
+      type('Note', 'A note of its own');
+    }
+
+    it('doesn’t come back as the person moves between tabs', async () => {
+      await selectAndRemove();
+
+      act(() => browser.activate(8));
+      await settle();
+      act(() => browser.activate(7));
+      await settle();
+
+      expect(document.querySelector('mark')).toBeNull();
+      press('Save');
+      await saved();
+      expect(api.notes()).toEqual([expect.objectContaining({ content: 'A note of its own' })]);
+    });
+
+    it('doesn’t come back in the next note', async () => {
+      browser.openTab(other);
+      await openOnPage();
+      await select('the next best alternative');
+      await quote('the next best alternative');
+      press('Save');
+      await saved();
+      press('Write a note');
+
+      act(() => browser.activate(8));
+      await settle();
+
+      expect(document.querySelector('mark')).toBeNull();
+    });
+
+    it('doesn’t come back while every tab is followed, until something else is selected', async () => {
+      browser.allows = true;
+      await selectAndRemove();
+      press('Follow every tab');
+      await screen.findByRole('button', { name: 'Follow one tab' });
+      act(() => browser.activate(8));
+      await screen.findByText(/on other\.example/);
+
+      act(() => browser.activate(7));
+      await screen.findByText(/on www\.example\.com/);
+      await settle();
+      expect(document.querySelector('mark')).toBeNull();
+
+      await select('something else');
+      await quote('something else');
+    });
+  });
+
   it('says how to start where it can read no page', async () => {
     browser.unreadable = true;
     browser.pressIcon();

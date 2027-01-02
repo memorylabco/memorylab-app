@@ -1,5 +1,8 @@
 export const selectionPort = 'selection';
 
+/** What a page tells the panel. `found` is what was selected before the panel connected. */
+export type Told = { selection: string; found: boolean };
+
 /** Runs in the page, so it can use nothing from outside itself. While a panel is connected, it tells it what is selected. */
 export function followSelection(name: string) {
   const page = globalThis as { memoryLabFollows?: boolean };
@@ -10,9 +13,10 @@ export function followSelection(name: string) {
     if (port.name !== name) return;
     let settling: ReturnType<typeof setTimeout> | undefined;
     const selected = () => getSelection()?.toString().trim() ?? '';
+    const tell = (found: boolean) => port.postMessage({ selection: selected(), found } satisfies Told);
     const changed = () => {
       clearTimeout(settling);
-      settling = setTimeout(() => port.postMessage(selected()), 150);
+      settling = setTimeout(() => tell(false), 150);
     };
     document.addEventListener('selectionchange', changed);
     port.onDisconnect.addListener(() => {
@@ -20,6 +24,6 @@ export function followSelection(name: string) {
       document.removeEventListener('selectionchange', changed);
     });
     // A page's other frames have nothing selected.
-    if (selected()) port.postMessage(selected());
+    if (selected()) tell(true);
   });
 }

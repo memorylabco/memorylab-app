@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { PageSelection } from '../saving/draft';
-import { followSelection, selectionPort } from './followSelection';
+import { followSelection, selectionPort, type Told } from './followSelection';
 import { readOpened } from './opened';
 
 // The manifest asks for the same as an option.
@@ -33,7 +33,13 @@ function useFollowedTab(everyTab: boolean) {
       const { id: windowId = -1 } = await chrome.windows.getCurrent();
       const [front] = everyTab ? await chrome.tabs.query({ active: true, windowId }) : [];
       const opened = everyTab ? front?.id !== undefined && { tabId: front.id, at: Date.now() } : (await readOpened())[windowId];
-      if (current) setFollowed(opened || undefined);
+      if (!current) return;
+      setFollowed((last) => {
+        const next = opened || undefined;
+        // Connecting again to the same page would bring back a quote the person took off.
+        const isSame = last && next && last.tabId === next.tabId && (everyTab || next.at <= last.at);
+        return isSame ? last : next;
+      });
     };
     const opened = (changes: Record<string, unknown>, area: string) => {
       if (area === 'session' && changes.opened) void find();
@@ -44,7 +50,7 @@ function useFollowedTab(everyTab: boolean) {
     };
     void find();
     chrome.storage.onChanged.addListener(opened);
-    chrome.tabs.onActivated.addListener(find);
+    if (everyTab) chrome.tabs.onActivated.addListener(find);
     chrome.tabs.onUpdated.addListener(loaded);
     return () => {
       current = false;
@@ -61,10 +67,10 @@ const nothing: PageSelection = { selection: '', before: '', after: '', pageTitle
 const isWeb = (url: string | undefined): url is string => !!url && /^https?:/.test(url);
 
 /**
- * What is selected on the tab it follows, as it changes: '' for nothing. `site` names the tab's site while it can read
+ * What is selected on the tab it follows, as it changes: '' for nothing. `found` marks what was selected there before. `site` names the tab's site while it can read
  * it. Nothing it reads leaves the browser.
  */
-export function useFollowing(onSelected: (selection: PageSelection) => void) {
+export function useFollowing(onSelected: (selection: PageSelection, found: boolean) => void) {
   const everyTab = useEveryTab();
   const followed = useFollowedTab(everyTab);
   const [site, setSite] = useState<string>();
@@ -72,7 +78,7 @@ export function useFollowing(onSelected: (selection: PageSelection) => void) {
   useEffect(() => {
     const leave = () => {
       setSite(undefined);
-      onSelected(nothing);
+      onSelected(nothing, false);
     };
     leave();
     if (!followed) return;
@@ -89,10 +95,10 @@ export function useFollowing(onSelected: (selection: PageSelection) => void) {
         if (current) leave();
         current = false;
       });
-      port.onMessage.addListener(async (selection: string) => {
+      port.onMessage.addListener(async ({ selection, found }: Told) => {
         // The page can have changed its own title and address since.
         const { url, title = '' } = await chrome.tabs.get(tabId);
-        if (current) onSelected({ selection, before: '', after: '', pageTitle: title, ...(isWeb(url) ? { url } : {}) });
+        if (current) onSelected({ selection, before: '', after: '', pageTitle: title, ...(isWeb(url) ? { url } : {}) }, found);
       });
       setSite(isWeb(url) ? new URL(url).host : 'this page');
       // Chrome's own pages can't be read, nor can a tab that has gone to another site since.
