@@ -271,6 +271,18 @@ describe('the exercise', () => {
     expect(note().exerciseRewrites).toBe(3);
   });
 
+  it('counts on from the note’s own count when another app’s rewrites left the same card', async () => {
+    await save();
+    fireEvent.click(await line());
+    api.editElsewhere(note().id, { exerciseRewrites: 2 });
+    api.rewrites = () => ({ flashcard: { ...flashcard, front: 'What does choosing cost?' } });
+
+    press('Rewrite');
+
+    await screen.findByText('What does choosing cost?');
+    expect(note().exerciseRewrites).toBe(3);
+  });
+
   it('counts no rewrite when the person edits it', async () => {
     await save();
     fireEvent.click(await line());
