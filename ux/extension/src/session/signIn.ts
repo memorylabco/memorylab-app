@@ -2,6 +2,7 @@ import { startSession } from './session';
 import { change, read, type SignInRequest } from './store';
 
 const answerWithinMs = 60 * 60_000;
+const closeAfterMs = 2000;
 const page = () => `${import.meta.env.VITE_WEB_APP_URL}/auth`;
 
 const isOpen = (request: SignInRequest | undefined) => !!request && !request.answered && Date.now() < request.until;
@@ -63,7 +64,12 @@ const isSignInPage = ({ url }: chrome.runtime.MessageSender) => {
 export function answerSignInPage() {
   chrome.runtime.onMessageExternal.addListener((message, sender, respond) => {
     if (!isSignInPage(sender)) return;
-    void answer(message).then(respond);
+    void answer(message).then((reply) => {
+      respond(reply);
+      const tab = sender.tab?.id;
+      // Chrome lets no page close a tab that has been elsewhere, as to Google and back.
+      if (reply.signedIn && tab !== undefined) setTimeout(() => void chrome.tabs.remove(tab).catch(() => {}), closeAfterMs);
+    });
     return true;
   });
 }
