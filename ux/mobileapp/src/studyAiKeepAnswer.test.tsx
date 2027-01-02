@@ -143,6 +143,20 @@ test('Save as note opens the note form with the answer, titled after the convers
   expect(screen.queryByRole('button', { name: 'Save as note' })).toBeNull();
 });
 
+test('a flashcard the person adds to an answer’s note isn’t kept as one Study AI wrote', async () => {
+  await ask();
+  await openForm();
+  await fireEvent.press(form().getByRole('button', { name: 'Add flashcard' }));
+  await fireEvent.changeText(screen.getByLabelText('Front'), 'Why do cristae fold?');
+  await fireEvent.changeText(screen.getByLabelText('Back'), 'For more chains');
+  await press('Add card');
+  await save();
+
+  await screen.findByText('Saved as a note');
+  expect(notes()[0]).toMatchObject({ captureMethod: 'studyAi', flashcard: { back: 'For more chains' } });
+  expect(notes()[0]).not.toHaveProperty('studyAiCard');
+});
+
 test('“Saved as a note” and Undo share a full-width row with no other buttons', async () => {
   await ask();
   await openForm();

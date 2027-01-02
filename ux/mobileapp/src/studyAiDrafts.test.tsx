@@ -245,6 +245,7 @@ test('Save saves the draft as a note, due tomorrow, and the draft shows it is sa
     captureMethod: 'studyAi',
     tags: ['vocab'],
     flashcard: { front: 'What does "ubiquitous" mean?', back: 'Found everywhere', hint: '' },
+    studyAiCard: { flashcard: { front: 'What does "ubiquitous" mean?', back: 'Found everywhere', hint: '' } },
   });
   const due = new Date(saved.reviewData.nextReviewDate).getTime() - Date.now();
   expect(due).toBeGreaterThan(23 * 60 * 60 * 1000);
@@ -368,6 +369,27 @@ test('Edit opens the note form filled in with the draft, and its Save saves the 
   expect(await (await draft('Ubiquitous (adj.)')).findByText('Saved · first review tomorrow')).toBeVisible();
   expect(screen.queryByRole('header', { name: 'New note' })).toBeNull();
   expect(notes().find((note) => note.id !== 'n-old')).toMatchObject({ title: 'Ubiquitous (adj.)', topicId: 'd-words' });
+});
+
+test('a draft whose card is edited before it is saved keeps the card as Study AI wrote it beside the person’s', async () => {
+  model(() => [ubiquitous]);
+  await openStudyAi();
+  await send('Add the word ubiquitous');
+  await fireEvent.press((await draft('Ubiquitous')).getByRole('button', { name: 'Edit' }));
+  await editorPage();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Edit flashcard' }));
+  await fireEvent.changeText(screen.getByLabelText('Back'), 'Seen all over');
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  const save = form().getByRole('button', { name: 'Save' });
+  await waitFor(() => expect(save).toBeEnabled(), { timeout: 5000 });
+  await fireEvent.press(save);
+
+  expect(await (await draft('Ubiquitous')).findByText('Saved · first review tomorrow')).toBeVisible();
+  expect(notes().find((note) => note.id !== 'n-old')).toMatchObject({
+    flashcard: { back: 'Seen all over' },
+    studyAiCard: { flashcard: { back: 'Found everywhere' } },
+  });
 });
 
 test('the note form opened by Edit closes back to the draft, saving nothing', async () => {
