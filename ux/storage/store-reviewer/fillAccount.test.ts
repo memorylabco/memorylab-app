@@ -28,6 +28,7 @@ import {
   removeConnection,
   reviewDates,
   reviews,
+  saveConnection,
   saveRating,
   syncContent,
   updateDocument,
@@ -222,6 +223,20 @@ describe('filled again', () => {
   });
 });
 
+test('filled again, puts back what a connection said once a reviewer has removed it and connected the pair anew', async () => {
+  await fill();
+  const db = await phone();
+  const ours = listedConnections(db, account.id, 'testing-effect').find((each) => each.noteId === 'spaced-repetition')!;
+  removeConnection(db, account.id, ours.id);
+  saveConnection(db, account.id, { fromNoteId: 'spaced-repetition', toNoteId: 'testing-effect' });
+  await sync(db);
+
+  await fill();
+
+  const { fromNoteId, toNoteId, relation, reason, fromQuestion, toQuestion } = ours;
+  expect(getDocument(await phone(), account.id, ours.id)).toMatchObject({ fromNoteId, toNoteId, relation, reason, fromQuestion, toQuestion, state: 'applied' });
+});
+
 test('the spare account has a few notes, and setup finished', async () => {
   await fill(spareLibrary);
   const db = await phone();
@@ -230,15 +245,27 @@ test('the spare account has a few notes, and setup finished', async () => {
   expect(onboardingCompleted(db, account.id)).toBe(true);
 });
 
+test("what a reviewer archived of their own is counted as theirs", async () => {
+  await fill();
+  server.save({ id: 'their-deck', contentType: 'deck', title: 'Theirs', isArchived: true });
+  expect(await fill()).toMatchObject({ notOurs: 1 });
+});
+
 describe('refuses', () => {
   test("an address that isn't a review account's, before sending its password anywhere", async () => {
     await expect(fill(fullLibrary, { email: 'ada@example.com', password: 'hers' })).rejects.toThrow(/isn't marked as a review account/);
     expect(requests).toEqual([]);
   });
 
-  test("an account that holds somebody's own notes, and writes nothing to it", async () => {
-    server.save({ id: 'their-note', title: 'Written by a person' });
-    await expect(fill()).rejects.toThrow(/holds notes this tool didn't make/);
+  test.each([
+    ['a note', { contentType: 'note' }],
+    ['a topic', { contentType: 'topic' }],
+    ['an archived note', { contentType: 'note', isArchived: true }],
+    ['an archived deck', { contentType: 'deck', isArchived: true }],
+    ['an archived page', { contentType: 'page', isArchived: true }],
+  ])("an account that holds only %s of somebody's own, and writes nothing to it", async (_, fields) => {
+    server.save({ id: 'theirs', title: 'Written by a person', ...fields });
+    await expect(fill(spareLibrary)).rejects.toThrow(/holds notes this tool didn't make/);
     expect(pushed()).toBe(0);
   });
 
