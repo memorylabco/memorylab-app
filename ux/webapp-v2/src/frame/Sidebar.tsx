@@ -158,8 +158,8 @@ function Topic({ group, place }: { group: DeckGroup; place: Place }) {
   return (
     <li>
       <button type="button" className="sidebar-topic" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span>{title}</span>
         <ChevronRightIcon className="sidebar-chevron" />
-        <span className="sidebar-grow">{title}</span>
         {!open && <span className="sidebar-count">{group.decks.length + (group.notInDeck ? 1 : 0)}</span>}
       </button>
       {open && (
@@ -203,10 +203,6 @@ function Deck({ deck, on }: { deck: SidebarDeck; on: boolean }) {
   );
 }
 
-// A page without sub-pages has no toggle, so its title moves over to line up with its siblings'.
-const indent = (depth: number, parent: boolean) =>
-  `calc(${depth} * var(--space-16)${parent ? '' : ' + var(--space-24)'})`;
-
 function PageTree({ pages, place }: { pages: PageNode[]; place: Place }) {
   const currentPage = place.screen === 'page' ? place.pageId : undefined;
   const parentsOf = (id: string | undefined) => (id ? pageTrail(pages, id).slice(0, -1).map((page) => page.id) : []);
@@ -234,7 +230,7 @@ function PageTree({ pages, place }: { pages: PageNode[]; place: Place }) {
         const open = parent && expanded.has(page.id);
         return (
           <li key={page.id}>
-            <div className="sidebar-page" style={{ paddingLeft: indent(depth, parent) }}>
+            <div className="sidebar-page" style={{ marginLeft: `calc(${depth} * var(--space-16))` }}>
               {parent && (
                 <button
                   type="button"
