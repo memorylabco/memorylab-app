@@ -122,6 +122,22 @@ test('the rows of Recently captured and Notes you found hard are where they will
   expect(await places(withFonts)).toEqual(before);
 });
 
+test('Recently captured and Notes you found hard stay level in the wider font Linux shows them in until their own has loaded', async ({ tabs }) => {
+  const tab = await openHome(tabs, { notes: 5, hard: 5 });
+  // Verdana is as wide, where there is no DejaVu Sans.
+  await tab.page.addStyleTag({ content: ":root { --font-heading: 'DejaVu Sans', Verdana; --font-body: 'DejaVu Sans', Verdana; }" });
+
+  for (const width of [1136, 1200, 1280]) {
+    await tab.page.setViewportSize({ width, height: 900 });
+    const { recent, hard } = await pairOf(tab);
+    const at = `at ${width} pixels wide`;
+    expect.soft([hard.top, hard.bottom], at).toEqual([recent.top, recent.bottom]);
+    expect.soft(hard.rows, at).toEqual(recent.rows);
+    const heading = tab.page.getByRole('heading', { name: 'Notes you found hard' });
+    expect.soft(await heading.evaluate((h2) => h2.scrollWidth <= h2.clientWidth), `the whole heading shows ${at}`).toBe(true);
+  }
+});
+
 test("Home's other cards side by side are one height", async ({ tabs }) => {
   const tab = await openHome(tabs, { notes: 1, hard: 1 });
 
