@@ -60,7 +60,7 @@
         "expo-speech-recognition",
         {
           "microphonePermission": "Memory Lab uses the microphone when you dictate a note.",
-          "speechRecognitionPermission": "Memory Lab turns what you dictate into text on this phone."
+          "speechRecognitionPermission": "Memory Lab turns what you dictate into text on this device."
         }
       ]
     ],
